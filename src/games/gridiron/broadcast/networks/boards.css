@@ -115,3 +115,6 @@
 /* A long club name beside its quarters. */ .sg:is([data-net="tw"], [data-net="prime"], [data-net="one"], [data-net="sc"]) .bd-line .is-name { font-size: .78em; }
 /* The hall of Colossus is higher than other scorebugs: boards end above it. */ .gd[data-net="colossus"] { --lift: 178px; } .gd[data-net="colossus"]:not([data-pregame]) .gd-main > .sg { margin-bottom: 178px; }
 .sg .sd-slab b { white-space: nowrap; } .sg:is([data-net="tw"], [data-net="tnf"]) .sd-slab:not(.is-class) :is(b, span) { font-size: .8em; }
+/* Rows and cells in the plate's own color carry the plate's own ink. */ .sg:is([data-net="d3"], [data-net="classic"]) :is(.rc li:not([data-playing]), .bd-line tbody td:not(.is-total)) { color: var(--plate-ink); } .sg:is([data-net="yt"], [data-net="one"]) .bd:has(> .pg-num, .pg-num) { color: var(--plate-ink); }
+/* The widest face: his number leaves room for what he did. */ .sg[data-net="prime"] :is(.pg-num, .pf-num) { font-size: min(27cqw, 60cqh); }
+/* The Skip buttons stand in this corner. */ @container stage (min-width: 641px) { .sg .tm-wp { padding-right: 205px; } }

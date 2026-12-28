@@ -24,6 +24,9 @@ export function Drawn({ ms, theme, a, b, draw, className }: { ms: number; theme:
   useEffect(() => {
     const el = ref.current, c = el?.getContext("2d");
     if (!el || !c) return;
+    // A circle that has shrunk to nothing can come out a hair below it, and the browser throws at that: the whole effect would stop there.
+    const round = c.arc.bind(c);
+    c.arc = (x, y, r, ...rest) => round(x, y, Math.max(0, r), ...rest);
     // Drawn a little under full size: it moves too fast to tell, and the 3D picture needs the time.
     const scale = Math.min(1, 1280 / Math.max(1, el.clientWidth)) * Math.min(1.5, devicePixelRatio || 1);
     const [w, h] = [el.clientWidth, el.clientHeight];
