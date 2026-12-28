@@ -43,7 +43,7 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
   const canvas = document.createElement("canvas");
   host.appendChild(canvas);
   const small = matchMedia("(max-width: 760px)").matches;
-  const stage = new FieldStage(canvas, { home: HOME, away: AWAY, seed: 7, timeOfDay: "night", quality: small ? "low" : "auto", onLost: o.onLost });
+  const stage = new FieldStage(canvas, { home: HOME, away: AWAY, seed: 7, timeOfDay: "night", quality: "low", onLost: o.onLost });
   const show = new Ceremony(stage, model, [HOME, AWAY], [{ ...kitOf(HOME, false), crest: HOME }, { ...kitOf(AWAY, true), crest: AWAY }], ["hero-home", "hero-away"]);
   // The ball lies on the grass short of the crest, laces up.
   const rest: [number, number] = [FIELD.midX - 13, FIELD.midZ + 3];
@@ -133,10 +133,17 @@ export async function startHero(host: HTMLElement, o: HeroOptions): Promise<() =
   watch.observe(host);
   document.addEventListener("visibilitychange", visibility);
   frameUp();
-  // Two pictures: lettering and textures arrive a moment after the first.
+  // Two pictures: lettering and textures arrive a moment after the first. Both at the lightest detail, and the second one is timed: that
+  // is the only honest answer to whether this device can carry a stadium. Where it cannot, the drawing stays and nobody sees any of this.
   draw(0);
+  stage.wait();
   const settle = window.setTimeout(() => {
+    const t0 = performance.now();
     draw(0);
+    stage.wait();
+    const cost = performance.now() - t0;
+    if (cost > 140) { stop(); return; }
+    if (!small) { stage.open(); draw(0); }
     o.onReady();
     play();
   }, 350);

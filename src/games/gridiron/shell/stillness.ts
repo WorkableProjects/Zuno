@@ -15,7 +15,7 @@ export interface Device { choice: BackdropChoice; reduced: boolean; small: boole
 export const liveAllowed = (d: Device): boolean => d.webgl2 && !d.reduced && !d.small && d.choice !== "still" && (d.choice === "live" || !d.slow);
 
 /** Milliseconds the test picture may take. A graphics chip needs a few, a processor doing its work close to a hundred. */
-const HEAVY = 40;
+const HEAVY = 25;
 /** Times one small, busy picture. Safari names every machine "Apple GPU", so the name alone does not tell that nothing but the processor is drawing. */
 function crawls(g: WebGL2RenderingContext): boolean {
   const program = g.createProgram()!;

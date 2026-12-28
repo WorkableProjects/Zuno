@@ -326,6 +326,8 @@ export class Crowd {
     this.mat.uniforms.uTime.value = (this.mat.uniforms.uTime.value + dt) % 600;
     this.mat.uniforms.uCheer.value = cheer;
   }
+  /** Picks how much of a body the fans up close get from here. */
+  look(eye: { x: number; y: number; z: number }, scale: number) { this.close.look(eye, scale); }
   dispose() {
     this.close.dispose();
     (this.mat.uniforms.uPeople.value as THREE.Texture).dispose();

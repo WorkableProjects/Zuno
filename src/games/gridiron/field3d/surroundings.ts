@@ -75,7 +75,8 @@ export class Surroundings {
       uniforms: { uKind: { value: seed % 3 }, uMoon: { value: new THREE.Vector3(Math.cos(seed * 1.7), 0.55 + (seed % 5) * 0.06, Math.sin(seed * 1.7)).normalize() }, uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0.5, 0.7, 0.4) }, uSunColor: { value: new THREE.Color() }, uStars: { value: 0 }, uCloud: { value: 0 }, uTime: { value: (seed * 137) % 4000 }, uFlash: { value: 0 }, uDrift: { value: new THREE.Vector2() } },
     }));
     this.sky.frustumCulled = false;
-    this.sky.renderOrder = -10;
+    // Lies at the very back whatever the order, so it comes last and only fills what nothing else covers.
+    this.sky.renderOrder = 3;
     this.group.add(this.sky);
 
     const r = rng(seed * 311 + 1);

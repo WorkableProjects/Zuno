@@ -817,7 +817,8 @@ export class Stadium {
     this.sidelines.quality(q);
   }
   /** Draws only what a camera at this spot can see: the rooms are hidden from the field and the other way round. */
-  look(eye: { x: number; y: number; z: number }) {
+  look(eye: { x: number; y: number; z: number }, /** Pixels for something a metre tall, a metre away. */ scale = 1000) {
+    this.crowd.look(eye, scale);
     const inside = eye.x < -WALL.end + 0.1 && eye.y < 4 && Math.abs(eye.z - FIELD.midZ) < 30;
     const locker = inside && eye.x < -WALL.end - 26;
     // A camera backed up over the end line looks past the uprights, as if they were not there.

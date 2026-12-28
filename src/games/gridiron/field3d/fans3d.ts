@@ -8,17 +8,20 @@ const BONE = { body: 0, head: 1, thighL: 2, shinL: 3, thighR: 4, shinR: 5, armL:
 export const FAN = { cap: 1, long: 2, finger: 4, scarf: 8, cup: 16, beanie: 32, short: 64, coat: 128, umbrella: 256, poncho: 512 } as const;
 type V3 = [number, number, number];
 
-function fan(): THREE.BufferGeometry {
-  const m = new Mesher();
+/** `fine` 1 is the whole body. Below that it has fewer sides, and what is smaller than a pixel from there is left off. */
+function fan(fine = 1): THREE.BufferGeometry {
+  const m = new Mesher(), sides = (n: number, least: number) => Math.max(least, Math.round(n * fine)), whole = fine === 1;
+  const tube = m.tube.bind(m);
+  m.tube = (points, radius, col, n = 6) => tube(points, radius, col, sides(n, 3));
   const s = (k: keyof typeof SLOT, shade = 1): Rgb => [SLOT[k] / 8, shade, 0];
   const part = (bone: keyof typeof BONE, draw: () => void, need?: keyof typeof FAN) => { const from = m.col.length; draw(); const code = BONE[bone] + (need ? 16 * (Math.log2(FAN[need]) + 1) : 0); for (let k = from + 2; k < m.col.length; k += 3) m.col[k] = code; };
   /** Nobody is a barrel: a chest is wider than it is deep. */
   const squeeze = (k: number, draw: () => void) => { const from = m.pos.length; draw(); for (let i = from + 2; i < m.pos.length; i += 3) { m.pos[i] *= k; } };
-  const ball = (at: V3, r: V3, c: Rgb, w = 6, h = 4) => m.shape(new THREE.SphereGeometry(1, w, h).scale(...r).translate(...at), c);
+  const ball = (at: V3, r: V3, c: Rgb, w = 6, h = 4) => m.shape(new THREE.SphereGeometry(1, sides(w, 4), sides(h, 3)).scale(...r).translate(...at), c);
   part("body", () => { squeeze(0.76, () => m.tube([[0, 0.84, 0], [0, 0.93, 0.004], [0, 1.08, 0.012], [0, 1.22, 0.01], [0, 1.33, 0.002], [0, 1.405, -0.006], [0, 1.45, -0.012]], [0.168, 0.17, 0.166, 0.182, 0.186, 0.146, 0.064], s("top"), 12)); m.tube([[0, 1.42, -0.006], [0, 1.53, 0.004]], [0.056, 0.05], s("skin", 0.8), 7); m.tube([[-0.05, 1.45, 0.012], [0, 1.432, 0.05], [0.05, 1.45, 0.012], [0, 1.466, -0.055], [-0.05, 1.45, 0.012]], 0.013, s("top", 0.72), 4); for (const k of [-1, 1]) ball([k * 0.158, 1.372, -0.002], [0.072, 0.062, 0.073], s("top"), 7, 5); });
   part("body", () => squeeze(0.82, () => m.tube([[0, 0.72, 0], [0, 0.95, 0.006], [0, 1.15, 0.01], [0, 1.34, 0]], [0.21, 0.196, 0.202, 0.204], s("top", 0.8), 12)), "coat");
   part("body", () => { m.tube([[-0.09, 1.43, 0.03], [0, 1.4, 0.11], [0.09, 1.43, 0.03], [0, 1.46, -0.08], [-0.09, 1.43, 0.03]], 0.034, s("one"), 4); m.tube([[0.05, 1.4, 0.11], [0.06, 1.16, 0.185]], 0.036, s("two"), 4); }, "scarf");
-  part("head", () => { ball([0, 1.632, -0.004], [0.077, 0.092, 0.092], s("skin"), 11, 8); ball([0, 1.578, 0.02], [0.06, 0.058, 0.064], s("skin"), 9, 6); ball([0, 1.6, 0.093], [0.012, 0.02, 0.016], s("skin", 0.98), 5, 4); for (const k of [-1, 1]) ball([k * 0.078, 1.605, -0.004], [0.01, 0.022, 0.015], s("skin", 0.86), 5, 4); });
+  part("head", () => { ball([0, 1.632, -0.004], [0.077, 0.092, 0.092], s("skin"), 11, 8); ball([0, 1.578, 0.02], [0.06, 0.058, 0.064], s("skin"), 9, 6); if (whole) ball([0, 1.6, 0.093], [0.012, 0.02, 0.016], s("skin", 0.98), 5, 4); if (whole) for (const k of [-1, 1]) ball([k * 0.078, 1.605, -0.004], [0.01, 0.022, 0.015], s("skin", 0.86), 5, 4); });
   part("head", () => ball([0, 1.662, -0.02], [0.084, 0.074, 0.093], s("dark", 1), 10, 6), "short");
   part("head", () => { ball([0, 1.662, -0.02], [0.087, 0.077, 0.095], s("dark", 1), 10, 6); m.tube([[0, 1.67, -0.05], [0, 1.57, -0.062], [0, 1.45, -0.07], [0, 1.33, -0.088]], [0.074, 0.09, 0.086, 0.034], s("dark", 0.92), 9); }, "long");
   part("head", () => { ball([0, 1.672, -0.012], [0.089, 0.075, 0.099], s("hat"), 11, 6); ball([0, 1.668, 0.092], [0.063, 0.009, 0.066], s("hat", 0.8), 9, 4); ball([0, 1.7, 0.078], [0.022, 0.018, 0.008], s("two"), 6, 4); }, "cap");
@@ -27,7 +30,7 @@ function fan(): THREE.BufferGeometry {
     part(thigh, () => m.tube([[k * 0.082, 0.93, 0], [k * 0.092, 0.72, 0.008], [k * 0.095, 0.48, 0.01]], [0.098, 0.088, 0.066], s("legs"), 8));
     part(shin, () => { m.tube([[k * 0.095, 0.5, 0.01], [k * 0.098, 0.34, -0.006], [k * 0.1, 0.07, 0]], [0.067, 0.064, 0.056], s("legs", 0.96), 8); ball([k * 0.095, 0.49, 0.008], [0.068, 0.07, 0.069], s("legs", 0.98), 8, 6); ball([k * 0.102, 0.045, 0.05], [0.047, 0.046, 0.128], s("shoe"), 7, 5); });
     part(arm, () => m.tube([[k * 0.192, 1.375, 0], [k * 0.216, 1.25, 0], [k * 0.236, 1.09, 0]], [0.058, 0.055, 0.046], s("top", 0.97), 8));
-    part(fore, () => { m.tube([[k * 0.235, 1.105, 0], [k * 0.238, 1.02, 0.002], [k * 0.24, 0.875, 0]], [0.043, 0.042, 0.027], s("skin"), 7); ball([k * 0.24, 0.828, 0.004], [0.022, 0.05, 0.036], s("skin"), 6, 4); m.tube([[k * 0.234, 0.85, 0.028], [k * 0.228, 0.805, 0.05]], [0.012, 0.009], s("skin"), 4); });
+    part(fore, () => { m.tube([[k * 0.235, 1.105, 0], [k * 0.238, 1.02, 0.002], [k * 0.24, 0.875, 0]], [0.043, 0.042, 0.027], s("skin"), 7); ball([k * 0.24, 0.828, 0.004], [0.022, 0.05, 0.036], s("skin"), 6, 4); if (whole) m.tube([[k * 0.234, 0.85, 0.028], [k * 0.228, 0.805, 0.05]], [0.012, 0.009], s("skin"), 4); });
   }
   part("foreR", () => { ball([0.245, 0.75, 0], [0.095, 0.11, 0.045], s("one"), 6, 4); m.tube([[0.225, 0.68, 0], [0.225, 0.47, 0]], [0.036, 0.024], s("one"), 5); }, "finger");
   // Only when it rains: held up in one hand, or pulled on over everything.
@@ -160,17 +163,29 @@ void main() {
 
 export interface Seat3 { x: number; y: number; z: number; face: number; shade: number; away: boolean }
 const PLAIN = ["#BFC1BE", "#41454A", "#2A3646", "#6E5A48", "#8E9297", "#D9D6CC", "#5B2B2B", "#35473A"], LEGS = ["#2C3A52", "#22262C", "#3C4A63", "#8B7A5E", "#4A4E54"], SKIN = ["#E9BE9B", "#D9A57C", "#B9825A", "#8D5A3C", "#6B4028", "#5A3423", "#F0C8A6"], HAIR = ["#17110D", "#2A1D14", "#4A3220", "#8A5A2E", "#C9A66B", "#8E8A85", "#15110E"];
+/** How much of a body is drawn, and down to how many pixels tall it is used. */
+const FINE: Array<[fine: number, tall: number]> = [[1, 64], [0.62, 26], [0.4, 0]];
+/** Seats are drawn in blocks this many metres across: a block nobody is looking at costs nothing. */
+const BLOCK = 13;
+interface Block { mesh: THREE.Mesh; geos: THREE.InstancedBufferGeometry[]; all: number; x: number; y: number; z: number; r: number }
 export class Fans3D {
-  readonly mesh: THREE.Mesh;
-  private readonly geo: THREE.InstancedBufferGeometry;
+  readonly mesh = new THREE.Group();
   private readonly mat: THREE.ShaderMaterial;
+  private readonly bodies = FINE.map(([f]) => fan(f));
+  private readonly blocks: Block[] = [];
   readonly all: number;
   /** `shared`: the uniforms of the crowd behind them, so that all of it cheers and is lit as one. */
   constructor(seats: Seat3[], shared: Record<string, THREE.IUniform>, r: () => number) {
-    const at: number[] = [], who: number[] = [], inks: number[] = [], has: number[] = [], c = new THREE.Color(), hex = (x: string) => c.set(x).getHex(), pick = (l: string[]) => hex(l[Math.floor(r() * l.length)]);
+    const c = new THREE.Color(), hex = (x: string) => c.set(x).getHex(), pick = (l: string[]) => hex(l[Math.floor(r() * l.length)]);
+    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, fog: true, vertexColors: true, uniforms: shared });
     // Mixed, so that drawing fewer leaves gaps everywhere and not one empty end.
     const mixed = seats.map((s) => ({ s, k: r() })).sort((a, b) => a.k - b.k).map((x) => x.s);
+    const parts = new Map<string, { at: number[]; who: number[]; inks: number[]; has: number[] }>();
     for (const s of mixed) {
+      const key = `${Math.floor(s.x / BLOCK)},${Math.floor(s.z / BLOCK)}`;
+      let p = parts.get(key);
+      if (!p) parts.set(key, (p = { at: [], who: [], inks: [], has: [] }));
+      const { at, who, inks, has } = p;
       const a = r(), b = r(), top = r();
       at.push(s.x, s.y, s.z, s.face + (r() - 0.5) * 0.35);
       who.push(r(), s.shade * (0.86 + 0.28 * r()), 0.05 + r() * 0.95, s.away ? 1 : 0);
@@ -178,21 +193,40 @@ export class Fans3D {
       has.push((a < 0.4 ? FAN.cap : a < 0.5 ? FAN.beanie : a < 0.72 ? FAN.long : a < 0.95 ? FAN.short : 0) | (b < 0.05 ? FAN.finger : b < 0.17 ? FAN.scarf : b < 0.3 ? FAN.cup : 0) | (r() < 0.22 ? FAN.coat : 0) | (b > 0.52 && b < 0.64 ? FAN.umbrella : b > 0.64 && b < 0.9 ? FAN.poncho : 0), pick(HAIR));
     }
     this.all = mixed.length;
-    const from = fan();
-    this.geo = new THREE.InstancedBufferGeometry();
-    for (const k of ["position", "normal", "color"]) this.geo.setAttribute(k, from.getAttribute(k));
-    this.geo.setIndex(from.index);
-    this.geo.setAttribute("iAt", new THREE.InstancedBufferAttribute(Float32Array.from(at), 4));
-    this.geo.setAttribute("iWho", new THREE.InstancedBufferAttribute(Float32Array.from(who), 4));
-    this.geo.setAttribute("iInk", new THREE.InstancedBufferAttribute(Float32Array.from(inks), 4));
-    this.geo.setAttribute("iHas", new THREE.InstancedBufferAttribute(Float32Array.from(has), 2));
-    this.geo.instanceCount = this.all;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, fog: true, vertexColors: true, uniforms: shared });
-    this.mesh = new THREE.Mesh(this.geo, this.mat);
-    this.mesh.frustumCulled = false;
-    this.mesh.name = "fans up close";
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    for (const { at, who, inks, has } of parts.values()) {
+      const own = [["iAt", at, 4], ["iWho", who, 4], ["iInk", inks, 4], ["iHas", has, 2]] as const;
+      const sets = own.map(([name, data, size]) => [name, new THREE.InstancedBufferAttribute(Float32Array.from(data), size)] as const);
+      box.makeEmpty();
+      for (let i = 0; i < at.length; i += 4) box.expandByPoint(v.set(at[i], at[i + 1], at[i + 2]));
+      // Room for whoever jumps, waves or holds something up.
+      box.min.addScalar(-1.2); box.max.add(v.set(1.2, 3, 1.2));
+      const round = box.getBoundingSphere(new THREE.Sphere());
+      const geos = this.bodies.map((from) => {
+        const g = new THREE.InstancedBufferGeometry();
+        for (const k of ["position", "normal", "color"]) g.setAttribute(k, from.getAttribute(k));
+        g.setIndex(from.index);
+        for (const [name, a] of sets) g.setAttribute(name, a);
+        g.instanceCount = at.length / 4;
+        g.boundingSphere = round;
+        return g;
+      });
+      const mesh = new THREE.Mesh(geos[0], this.mat);
+      mesh.name = "fans up close";
+      this.mesh.add(mesh);
+      this.blocks.push({ mesh, geos, all: at.length / 4, x: round.center.x, y: round.center.y, z: round.center.z, r: round.radius });
+    }
   }
   /** Every one of them, some, or none: then the flat ones take the seats back. */
-  share(k: number) { this.geo.instanceCount = Math.ceil(this.all * k); this.mesh.visible = k > 0; }
-  dispose() { this.geo.dispose(); this.mat.dispose(); }
+  share(k: number) { for (const b of this.blocks) for (const g of b.geos) g.instanceCount = Math.ceil(b.all * k); this.mesh.visible = k > 0; }
+  /** Picks the body for each block. `scale`: how many pixels tall something one metre high is, one metre away. The nearest fan in a block decides for all of it. */
+  look(eye: { x: number; y: number; z: number }, scale: number) {
+    for (const b of this.blocks) {
+      const tall = (1.75 * scale) / Math.max(0.5, Math.hypot(eye.x - b.x, eye.y - b.y, eye.z - b.z) - b.r);
+      let k = 0;
+      while (tall < FINE[k][1]) k++;
+      if (b.mesh.geometry !== b.geos[k]) b.mesh.geometry = b.geos[k];
+    }
+  }
+  dispose() { for (const b of this.blocks) for (const g of b.geos) g.dispose(); for (const g of this.bodies) g.dispose(); this.mat.dispose(); }
 }

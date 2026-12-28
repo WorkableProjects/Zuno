@@ -256,6 +256,18 @@ export class FieldStage {
     this.share = new Pace(START[this.gpu].share, SHARES.length - 1, false, SMOOTH);
     this.applyStep();
   }
+  /** From the lightest picture, where it was started to see what the device can do, up to what this kind of device normally starts with. */
+  open() {
+    this.auto = true;
+    this.pace = new Pace(Math.max(Math.min(innerWidth, innerHeight) < 500 ? 1 : 0, START[this.gpu].step), STEPS.length - 1, true, SMOOTH);
+    this.applyStep();
+  }
+  /** Milliseconds the last picture asked for still needs until it is really there. */
+  wait(): number {
+    const t = performance.now(), gl = this.renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    return performance.now() - t;
+  }
   get conditions(): Weather {
     return this.weather;
   }
@@ -500,7 +512,7 @@ export class FieldStage {
       const d = this.aim.y < -0.02 ? clamp(cam.position.y / -this.aim.y, 4, 60) : 20;
       this.aim.multiplyScalar(d).add(cam.position);
     } else this.aimAt(shot);
-    this.stadium.look(cam.position);
+    this.stadium.look(cam.position, this.renderer.domElement.height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
     this.stadium.update(dt);
     this.turf.update(dt);
     this.turf.near(cam.position, this.aim, cam.fov, dt);

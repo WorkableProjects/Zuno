@@ -584,6 +584,8 @@ export class Turf {
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.receiveShadow = true;
     this.mesh.name = "turf";
+    // After everything that stands on it: the ground costs the most of all to paint, and whatever is hidden need not be painted.
+    this.mesh.renderOrder = 2;
     this.blades = this.sow(paintIt);
     this.mesh.add(this.blades);
     this.setWear(0.25);
@@ -621,6 +623,8 @@ export class Turf {
         float turn = aTuft.z * 91.; vec2 c = vec2(cos(turn), sin(turn)), leaf = vec2(position.x * c.x - position.z * c.y, position.x * c.y + position.z * c.x);
         float wave = sin(uGo * 2.3 + spot.x * 1.7 + spot.y * 1.1) + .5 * sin(uGo * 5.1 + aTuft.z * 40.);
         vec3 transformed = vec3(spot.x + leaf.x + position.y * wave * .004, position.y * tall, spot.y + leaf.y + position.y * wave * .003);
+        // Out at the rim, and right under the lens, a tuft has no height left: it is not drawn at all.
+        if (tall < .0004) transformed = vec3(0., -1e4, 0.);
         vTip = position.y; vField = vec3(spot.x, 0., spot.y);`);
       paintIt(s);
       // Dark where it comes out of the ground, light at the tips where the lamps get to it. Half of what is behind a leaf comes through.
@@ -630,6 +634,8 @@ export class Turf {
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.visible = false;
+    mesh.renderOrder = 1;
+    mesh.name = "blades";
     return mesh;
   }
   /** How many of them this device may draw. */
