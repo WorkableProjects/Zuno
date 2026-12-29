@@ -82,7 +82,8 @@ describe("game trophies", () => {
     });
   }
   it("gives every game 10 to 30, of every metal, with missable, hidden and very hard ones", () => {
-    for (const e of listEngines()) {
+    // Cold Aisle is the one exception, asked for by the owner: exactly 200, held to its own numbers in the next test.
+    for (const e of listEngines().filter((x) => x.gameType !== "coldaisle")) {
       // Beside its 30, Gridiron GM has one for beating each of the 32 NFL clubs, all bronze.
       const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === e.gameType && !a.id.startsWith("nfl-")), n = (f: (a: AchievementDef) => unknown) => own.filter(f).length;
       expect(own.length, e.title).toBeGreaterThanOrEqual(10);
@@ -97,6 +98,14 @@ describe("game trophies", () => {
       expect(n((a) => a.goal > 1 && a.tier !== "platinum") / own.length, `${e.title} counted`).toBeLessThanOrEqual(1 / 3);
     }
     expect(GAME_ACHIEVEMENTS.filter((a) => a.missable).every((a) => a.goal === 1)).toBe(true);
+  });
+  it("gives Cold Aisle exactly 200: 100 bronze, 77 silver, 22 gold and a platinum, 24 hidden and 16 missable", () => {
+    const own = GAME_ACHIEVEMENTS.filter((a) => a.gameType === "coldaisle"), n = (f: (a: AchievementDef) => unknown) => own.filter(f).length;
+    expect(own).toHaveLength(200);
+    expect(["bronze", "silver", "gold", "platinum"].map((t) => n((a) => a.tier === t))).toEqual([100, 77, 22, 1]);
+    expect([n((a) => a.hidden), n((a) => a.missable), n((a) => a.hard)]).toEqual([24, 16, 5]);
+    // The game does the counting, so each is reported once.
+    expect(own.every((a) => a.goal === 1 || a.tier === "platinum")).toBe(true);
   });
   it("has names that fit a phone and that no other trophy has", () => {
     const names = [...ACHIEVEMENTS.map((a) => a.label), ...RETIRED_ROWS.map((r) => r[1])];
