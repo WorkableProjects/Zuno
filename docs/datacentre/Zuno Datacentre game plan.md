@@ -155,7 +155,11 @@ You are one of 101 AI companies and start at the bottom. **All 100 others have t
 **How they fight back:** you see it coming and there is always an answer to it. A rival can cost you customers and money, never your machines, your save or anything you built. One attack at a time, and none in the tutorial.
 
 - [ ] The five of the end are people you know by then: they write, brag, and turn up early as small companies.
-- [ ] Beating all 100 is the way to number 1 and to the end of the story. The numbers per tier are a proposal and go through the simulator first.
+- [ ] **The last competitor is the finish line, for the story and for 100% alike.** Nobody finishes the game without finishing off number 100. That one can be challenged once the other 99 are beaten.
+  - **Just the story:** beat the last one, and the ending and the credits play. The save stays open to play on.
+  - **100%:** the same win, and everything else: all 200 trophies. The platinum cannot be had while the last one still stands.
+- [ ] The last showdown uses everything you learned: a server built by hand, a training stopped at the right moment, power and network that hold, and customers who choose. It can be lost and tried again, and nothing is taken for it.
+- [ ] The numbers per tier are a proposal and go through the simulator first.
 - [ ] They are numbers, not companies played out one by one: a row each, a few times a minute, so that they cost no frame rate.
 - [ ] The secret "rival campus" of the trophies belongs to one of the final five.
 
@@ -573,7 +577,7 @@ Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and 
 | 0.3 | First act | Eras 1 to 3 final art, parts, blueprints, sound | Passes the slop review at full size | Partly: art and sound of eras 1 and 2 |
 | 0.5 | Growth | Eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text | The inline icons only |
 | 0.7 | Scale | Eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine | No |
-| 0.9 | Beyond | Orbit, Moon, sun ring, Paradigm Shift | A scripted save reaches the end | No |
+| 0.9 | Beyond | Orbit, Moon, sun ring, Paradigm Shift, the last competitor and the ending | A scripted save reaches the end | No |
 | 1.0 | Completion | 200 trophies, secrets, missables, polish | Every trophy proven reachable | Trophies are written and drawn; most cannot be earned yet |
 
 **Review after every step**
