@@ -44,7 +44,7 @@ export async function reel(root: Root, q: URLSearchParams, c: Career) {
   if (q.has("hat")) { const e = film.log.events.find((x) => x.kind === "whistle" || x.kind === "sack" || x.kind === "down"); if (e) film.log.events.push({ t: e.t - 0.35, kind: "move", move: "helmetoff", who: Math.max(0, film.log.holder[Math.round((e.t - 0.4) * film.log.hz)]), clean: 1 }); }
   const track = trackPlay(film);
   const item = { ...replayOf(rec, script, "Dev replay", [], track), id: 1, queuedAt: 0 };
-  const theme = getTheme((q.get("theme") as ThemeId) ?? "regular", 0, "zuno", (q.get("tv") as never) ?? undefined);
+  const theme = getTheme((q.get("theme") as ThemeId) ?? "regular", 0, (q.get("net") as never) ?? "zuno", (q.get("tv") as never) ?? undefined);
   const show = makeShow(c, c.schedule[0], theme, conditions(g.weather, 5, 3), null);
   const s = rec.spec;
   const x = (yd: number) => (s.dir > 0 ? 10 + yd : 110 - yd);

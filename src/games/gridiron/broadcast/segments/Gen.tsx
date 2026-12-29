@@ -38,14 +38,27 @@ const ART: Record<Package, (r: number, i: number) => ReactNode> = {
   varsity: () => <span className="gn-rosette"><i /></span>,
   gala: (r) => <svg viewBox="0 0 120 34">{many(5, (i) => <path key={i} d={`M0 ${5 + i * 6}H120`} />)}{many(6, (i) => { const y = 29 - Math.round(((i + 1) / 6) * r * 4) * 6 + (i % 2) * 3; return <g key={i} style={v({ "--k": i })}><ellipse cx={12 + i * 19} cy={y} rx="4" ry="3" /><path className="is-stem" d={`M${15.6 + i * 19} ${y}V${y - 15}`} /></g>; })}</svg>,
 };
-export function GenStats({ stats, pace, pack }: { stats: Fact[]; pace: Pace[]; pack: Package }) {
+/** When the film all but stops, and how long the number that is stamped on it stays, milliseconds. */
+export function freezeAt(pace: Pace[]) {
+  const p = pace.find((x) => x.rate < 0.1);
+  if (!p) return null;
+  const from = Math.round(clockAt(pace, p.from));
+  return { from, long: Math.round(clockAt(pace, p.to)) - from + 500 };
+}
+type Stamp = { label: string; value: string; unit: string } | null;
+/** When a number comes up here. The one that is stamped on the picture waits until the stamp has gone: never the same number twice at once. */
+export function comesAt(f: Fact, pace: Pace[], stamp: Stamp): number {
+  const at = Math.round(clockAt(pace, f.at)), z = stamp && stamp.label === f.label && stamp.value === f.value ? freezeAt(pace) : null;
+  return z ? Math.max(at, z.from + z.long) : at;
+}
+export function GenStats({ stats, pace, stamp, pack }: { stats: Fact[]; pace: Pace[]; stamp: Stamp; pack: Package }) {
   const lead = stats.reduce<Fact | null>((a, b) => (!a || b.rare > a.rare ? b : a), null);
   // One package shows a single number as big as it can. The others show what there is, the rare one first.
   const list = pack === "fox" ? (lead ? [lead] : []) : [...stats].sort((a, b) => Number(b === lead) - Number(a === lead));
   return (
     <div className="gn" data-pack={pack} aria-hidden="true">
       {NAME[pack] && <span className="gn-name">{NAME[pack]}</span>}
-      {list.map((f, i) => <div key={f.key} className={f === lead ? "is-lead" : ""} style={v({ "--r": Math.max(0.06, Math.min(1, f.rare)), "--i": i, "--at": `${Math.round(clockAt(pace, f.at))}ms` })}>{ART[pack](Math.min(1, f.rare), i)}<b>{f.value}{f.unit && <small>{f.unit}</small>}</b><em>{f.label}</em></div>)}
+      {list.map((f, i) => <div key={f.key} className={f === lead ? "is-lead" : ""} style={v({ "--r": Math.max(0.06, Math.min(1, f.rare)), "--i": i, "--at": `${comesAt(f, pace, stamp)}ms` })}>{ART[pack](Math.min(1, f.rare), i)}<b>{f.value}{f.unit && <small>{f.unit}</small>}</b><em>{f.label}</em></div>)}
     </div>
   );
 }
