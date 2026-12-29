@@ -241,3 +241,6 @@ html[data-motion="off"] .gscene * { animation: none !important; will-change: aut
 .gs-kithward { --gs-vig: 0.42; }
 .gs-kithward .kwv { position: absolute; inset: 0; }
 .lx-stage .gscene.gs-kithward { left: 0; width: 100%; }
+.gs-coldaisle { --gs-vig: 0.25; }
+.gs-coldaisle .ca-vista { position: absolute; inset: 0; }
+.lx-stage .gscene.gs-coldaisle { left: 0; width: 100%; }

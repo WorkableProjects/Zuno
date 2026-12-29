@@ -226,10 +226,16 @@ export const SCENES: Record<string, Scene> = {
   "kithward-skyrest-night": { focus: 0.62, one: true, pixel: true, vig: SOFT, parts: [
     { sel: ".kwv-far", x: 30, T: 60, step: 10, d: 0.15 }, { sel: ".kwv-mid", x: 20, y: 10, T: 40, step: 10, d: 0.3 }, { sel: ".kwv-near", y: 30, x: 60, T: 12, step: 10, d: 0.6 }],
     fx: [{ kind: "embers", n: 20, color: "#ffffff", square: true }], tally: { kind: "lamp", x: 180, y: 210, color: "#ffd878" } },
+  coldaisle: { focus: 0.55, one: true, vig: SOFT, parts: [
+    { sel: ".ca-v-beam", x: 18, T: 28, a: 0.9, dim: 0.55, d: 0.12 },
+    { sel: ".ca-v-motes", x: 24, y: -14, T: 22, d: 0.28 },
+    { sel: ".ca-v-led", a: 1, dim: 0.45, T: 3.4, d: 0.3 }],
+    fx: [{ kind: "dust", n: 18, colors: ["#fff5dc", "#2f7fd1"], size: [1.5, 4.5], speed: 10 }],
+    tally: { kind: "crate", x: 150, y: 780, color: "#b8743a" } },
 };
 
 /** The games on the home screen that have a scene. */
-export const SCENE_GAMES = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward", "upcycle", "build"] as const;
+export const SCENE_GAMES = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward", "upcycle", "coldaisle", "build"] as const;
 
 /** Two games show the place that fits the hour. */
 export function variantAt(game: string, hour: number): string {

@@ -57,6 +57,7 @@ export type Sfx =
   | "launchTidewater"
   | "launchKithward"
   | "launchUpcycle"
+  | "launchColdAisle"
   | "themeDark"
   | "themeLight"
   | "themeVice"
@@ -698,6 +699,15 @@ const DESIGNS: Record<Sfx, (c: Ctx) => void> = {
     fm(c, 587, 0.47, 0.7, { ratio: 2.41, index: 2, peak: 0.1, idx: 0.4 });
     for (let i = 0; i < 6; i++) nz(c, 0.72 + i * 0.05, 0.03, 2400 + i * 200, 1800, 0.07, 8, "bandpass", 0.002);
   },
+  launchColdAisle: (c) => {
+    // Rack latch, PSU relay click, fan spin-up and a clean D-major boot beep.
+    wood(c, 1180, 0.02, 0.03, 0.28);
+    wood(c, 1620, 0.11, 0.025, 0.22);
+    nz(c, 0.14, 0.42, 420, 1650, 0.07, 1.4, "bandpass", 0.12);
+    sub(c, 95, 73.4, 0.44, 0.38, 0.34);
+    touch(c, D5, 0.46, 0.22, 0.2, 0.1);
+    glass(c, A5, 0.56, 0.55, 0.16, 1.2);
+  },
   launchFeud: (c) => {
     // Survey says: two bright bells and a short crowd cheer.
     glass(c, A5, 0.1, 0.5, 0.28, 1.2);
@@ -861,7 +871,7 @@ function panFor(el: Element): number {
 const TRIM: Partial<Record<Sfx, number>> = {
   hover: 1.05, click: 1.7, slide: 1.3, shuffle: 1.3, dismiss: 1.2, page: 1.6, found: 1.1, back: 1.4, select: 0.95, navigate: 1.15, open: 1.35, close: 1.4, toggleOn: 1.45, toggleOff: 1.35, wake: 1.1, rest: 1.2, arrive: 1.1, boot: 0.95, tag: 0.8,
   vote: 2.5, tick: 2.5, skip: 2.5, pause: 1.8, turn: 1.5, join: 1.5, correct: 1.4, welcome: 1, applause: 4, boing: 1.5,
-  launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchUpcycle: 1.3, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
+  launchBlackjack: 1.9, launchDrawit: 2, launchFeud: 2, launchGridiron: 1.6, launchTidewater: 1.6, launchKithward: 1.6, launchUpcycle: 1.3, launchColdAisle: 1.5, launchHeadbands: 1.6, launchLiar: 1.3, launchRpg: 1.3, launchJeopardy: 1.15,
   trophy: 1.15, trophySilver: 1.05, trophyGold: 1, trophyEcho: 1.2, trophyTick: 1.4, trophyHalf: 1.2, levelUp: 1, platinum: 0.85, secret: 0.9, god: 0.85, themeDark: 2, themeLight: 2, themeVice: 1.6, themeOcean: 1.8, themeZunoSpecial: 1.6, themeAnthropical: 2.2, equip: 2.2, unequip: 2.2,
 };
 const trim = (name: Sfx) => TRIM[name] ?? 1;

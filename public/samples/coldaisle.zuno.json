@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "gameType": "coldaisle",
+  "metadata": { "title": "Cold Aisle", "description": "Opens the Cold Aisle save slots.", "author": "Zuno", "coverImage": null },
+  "appearance": { "accentColor": "#2F7FD1", "backgroundPreset": "horizon" },
+  "content": { "save": null },
+  "settings": {}
+}

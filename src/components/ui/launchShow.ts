@@ -22,7 +22,7 @@ const REVEAL_MS = 300;
 /** A page still not there by now says so, and by the second one the curtain opens on whatever there is. */
 const SLOW_MS = 1800, GIVE_UP_MS = 15000;
 /** What a page shows while its own code is still on the way. */
-const BUSY = ".kw-loading, .up-loading, [data-loading]";
+const BUSY = ".kw-loading, .up-loading, .ca-loading, [data-loading]";
 
 type Curtain = "circle" | "cols" | "rows" | "doors" | "shutter" | "wave" | "blocks" | "fan";
 interface Show {
@@ -57,6 +57,8 @@ export const SHOWS: Record<string, Show> = {
   kithward: { curtain: "blocks", steps: 8, act: [{ transform: "none", opacity: 1 }, { transform: "scale(0.92)", opacity: 0.6, offset: 0.25 }, { transform: "scale(1.14)", opacity: 1, offset: 0.6 }, { transform: "none", opacity: 1 }], exit: LEAVE_BIG },
   // Bolted on, and hoisted.
   upcycle: { curtain: "shutter", act: [{ transform: "none" }, { transform: "rotate(16deg)", offset: 0.25 }, { transform: "rotate(16deg) scale(1.06)", offset: 0.38 }, { transform: "rotate(-3deg)", offset: 0.62 }, { transform: "scale(1.12, 0.88)", offset: 0.76 }, { transform: "none" }], exit: [{ transform: "none", opacity: 1 }, { transform: "translateY(-18%)", opacity: 0 }] },
+  // Racked into place: slides down, latches with a click, and opens like cabinet doors.
+  coldaisle: { curtain: "doors", act: [{ transform: "translateY(-10%)" }, { transform: "translateY(3%) scale(1.04, 0.96)", offset: 0.36 }, { transform: "translateY(0) scale(0.99, 1.02)", offset: 0.62 }, { transform: "none" }], exit: [{ transform: "none", opacity: 1 }, { transform: "translateY(12%) scale(0.9)", opacity: 0 }] },
 };
 
 const SMOOTH = "cubic-bezier(0.5, 0, 0.15, 1)";

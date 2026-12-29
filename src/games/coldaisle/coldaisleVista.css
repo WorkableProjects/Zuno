@@ -1,0 +1,70 @@
+.ca-vista {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #cfd8dd;
+}
+
+.ca-v-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ca-v-caption {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  padding: 4px 10px;
+  background: #f5f2ea;
+  color: #15222b;
+  border: 1.5px solid #15222b;
+  border-radius: 3px;
+  font: 600 12px/1.3 "Saira Variable", "Figtree Variable", system-ui, sans-serif;
+  box-shadow: 0 2px 0 rgba(21, 34, 43, 0.25);
+}
+
+.ca-v-led {
+  animation: ca-v-pulse 2.4s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ca-v-mote {
+  animation: ca-v-drift 9s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ca-v-mote:nth-child(2n) {
+  animation-duration: 12s;
+  animation-delay: -3s;
+}
+
+.ca-v-mote:nth-child(3n) {
+  animation-duration: 10.5s;
+  animation-delay: -5s;
+}
+
+@keyframes ca-v-pulse {
+  from { opacity: 0.55; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes ca-v-drift {
+  from { transform: translate(0, 0); opacity: 0.28; }
+  to { transform: translate(18px, -12px); opacity: 0.72; }
+}
+
+:is(html[data-motion="reduced"], html[data-motion="off"]) .ca-v-led,
+:is(html[data-motion="reduced"], html[data-motion="off"]) .ca-v-mote {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-v-led,
+  .ca-v-mote {
+    animation: none;
+  }
+}

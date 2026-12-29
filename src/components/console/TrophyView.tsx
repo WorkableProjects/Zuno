@@ -68,7 +68,7 @@ export function TrophyView({ def, onClose }: { def: AchievementDef; onClose: () 
             </dl>
             {got && wasGiven(p) && <p className="tv-note">Given by the admin.</p>}
             {def.hard && <p className="tv-note">Only a few will have this. It counts twice towards your level.</p>}
-            {!got && def.missable && <p className="tv-note">One chance per {["gridiron", "tidewater", "kithward", "upcycle"].includes(def.gameType ?? "") ? "save. Missed it? A new save is the way back" : "night. Missed it? The next night is the way back"}.</p>}
+            {!got && def.missable && <p className="tv-note">One chance per {["gridiron", "tidewater", "kithward", "upcycle", "coldaisle"].includes(def.gameType ?? "") ? "save. Missed it? A new save is the way back" : "night. Missed it? The next night is the way back"}.</p>}
             <div className="tv-acts">
               {got ? (
                 <>

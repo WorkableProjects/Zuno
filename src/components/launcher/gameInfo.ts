@@ -15,6 +15,18 @@ export interface GameInfo {
 }
 
 export const GAME_INFO: Record<string, GameInfo> = {
+  coldaisle: {
+    shot: "Era 1, the spare room: one desk by a high window, the first server you built, and empty floor plots waiting around it.",
+    players: "1",
+    mode: "One screen",
+    length: "Endless",
+    rules: [
+      { heading: "Build by hand", points: ["Seat the board, processor, cooler, memory, drives and power supply inside the chassis. Route every cable run before closing the panel."] },
+      { heading: "Watch the tightest limit", points: ["The top line always names what holds the room back: power, cooling, memory, bandwidth, storage, data or space."] },
+      { heading: "Expand the room", points: ["Buy adjacent plots to push the walls back and drop fresh floor tiles into place, from a single desk to a ring round the sun."] },
+      { heading: "Saves", points: ["Three save slots in this browser with autosave, plus .zuno.json export and import."] },
+    ],
+  },
   upcycle: {
     shot: "Act 1, Street Hustle: one floor in focus, the Act Rail on the left and the supply ribbon on the right.",
     players: "1",
