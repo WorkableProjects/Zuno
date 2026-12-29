@@ -24,7 +24,7 @@ Release 0.1 is playable on `coldaisle/v1`: eras 1 and 2, from the old computer t
 - [ ] The economy: budgets for all ten eras and a simulated player are there. Eras 1 and 2 are tuned; later eras miss some targets (`economy.md`).
 - [ ] The skill tree: 193 tiles are budgeted, only the start tile is in the game.
 
-**Not started:** the loop as Dutch wants it (boxes with physics, power and network in steps, ten and more areas, everything can be moved), blueprints, helpers and every other automation, used parts, overclocking, eras 3 to 10, model skills, the skill tree on screen, incidents and surges, resets, secrets, Moon and orbit.
+**Not started:** the loop as Dutch wants it (boxes with physics, power and network in steps, ten and more areas, everything can be moved, 100 competitors), blueprints, helpers and every other automation, used parts, overclocking, eras 3 to 10, model skills, the skill tree on screen, incidents and surges, resets, secrets, Moon and orbit.
 
 **Never checked:** frame rate on a real graphics card, a real phone, sound by ear, and whether ten minutes of building is fun for somebody who did not make it. That last one is the gate of 0.1.
 
@@ -65,6 +65,8 @@ A cleverer AI  <-  training  <-  money  <-  better PCs and automation  <-  parts
       |                                                                                                       ^
       +---------------------------- sells better answers, takes bigger contracts -----------------------------+
 ```
+
+Around it stand 100 competitors who want the same customers: standing still means losing some.
 
 One turn: earn, order a part, unpack the box, build or upgrade a machine, plug it into power and network, train, sell more. Each turn ends with one thing you nearly can afford. The first turn takes minutes, later ones longer.
 
@@ -131,6 +133,31 @@ From the first expansion on, **nothing in the working area is fixed**: PC, desk,
 - [ ] Mouse, finger, keys and pad, in the room and from above.
 
 What this needs in the code: positions of the furniture are constants today (`field3d/roomLayout.ts`), and the camera, the walls to bump into and the walks to a place all read them. They have to come from the save first.
+
+### A hundred competitors
+
+You are one of 101 AI companies and start at the bottom. **All 100 others have to be fought off**, one after another, up to number 1.
+
+- [ ] A ranking on the desk computer: name, what they are good at, intelligence, customers, and how close they are. All companies and people are made up.
+- [ ] They grow by themselves on the same rules as you, from the seed of the save: the same save gives the same rivals. They keep growing while you are away, but nobody takes anything from you then.
+- [ ] They want the same customers and contracts. The better model, price, speed or trust wins the customer.
+
+| Tier | Rivals | Where | What they do to you |
+| --- | --- | --- | --- |
+| Garage | 40 | Eras 1 and 2 | Undercut your price |
+| Local | 25 | Eras 3 and 4 | Take contracts that you leave lying, buy up parts so that they cost more |
+| National | 20 | Eras 5 and 6 | Lure customers away with a new model |
+| Giants | 10 | Eras 7 and 8 | Price wars, long contracts, a race for power and land |
+| Final five | 5 | Eras 9 and 10 | Each has a story, a style and a last showdown |
+
+**How you fight:** launch a better model, win a contract against them, benchmark duels, a price war, more trust, faster answers, hire their people, and buy them once you are much larger. A beaten rival closes or joins you, and leaves something: customers, parts, a tool, a helper or a building.
+
+**How they fight back:** you see it coming and there is always an answer to it. A rival can cost you customers and money, never your machines, your save or anything you built. One attack at a time, and none in the tutorial.
+
+- [ ] The five of the end are people you know by then: they write, brag, and turn up early as small companies.
+- [ ] Beating all 100 is the way to number 1 and to the end of the story. The numbers per tier are a proposal and go through the simulator first.
+- [ ] They are numbers, not companies played out one by one: a row each, a few times a minute, so that they cost no frame rate.
+- [ ] The secret "rival campus" of the trophies belongs to one of the final five.
 
 ### What was found out about PC Simulator
 
@@ -542,7 +569,7 @@ Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and 
 | Release | Phase | Build | Gate | Done |
 | --- | --- | --- | --- | --- |
 | 0.1 | Grey slice | Server building, one limit, first contract | Building is fun for 10 minutes with plain boxes | Built. Gate open: nobody has judged the ten minutes yet |
-| 0.2 | Economy and the workshop | All limits, II, full simulator, offline. Boxes with physics, build mode, the first three areas, power and network steps 1 and 2 | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
+| 0.2 | Economy and the workshop | All limits, II, full simulator, offline. Boxes with physics, build mode, the first three areas, power and network steps 1 and 2, the ranking with the first 40 competitors | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
 | 0.3 | First act | Eras 1 to 3 final art, parts, blueprints, sound | Passes the slop review at full size | Partly: art and sound of eras 1 and 2 |
 | 0.5 | Growth | Eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text | The inline icons only |
 | 0.7 | Scale | Eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine | No |
