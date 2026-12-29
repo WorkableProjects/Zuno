@@ -1,0 +1,445 @@
+# Zuno Datacentre: game plan
+
+Dec 28, 2026 · @Caden D. Erwin
+
+## Pitch and rules
+
+**Cold Aisle** (working title) is a 3D tycoon incremental for Zuno, scoped like a $1M studio project and running entirely in the browser. You start by screwing together one computer and end running compute across worlds. You build the servers, grow the model, and never have enough of either.
+
+**One-frame test:** racks glowing, cables carrying light toward one model at the centre, and empty plots around it waiting to be bought.
+
+**Pillars**
+
+1. Always expanding, from a desk to other planets.
+2. You build the machines, part by part.
+3. The model visibly grows in size, intelligence and skills.
+4. Very long: 300+ hours to platinum is the target (not yet simulated).
+5. Smooth: 60 fps at 1080p in a browser is the target.
+
+The scope is studio sized and the team is you and Claude, so it ships in releases. Each release must be fun and complete on its own.
+
+**The no-slop rule** (applies to every screen, model, sound and line of text)
+
+- Build it, look at it full size, list what is weak, then decide.
+- If it looks generic or bad, redo it. Do not patch it or ship it for later.
+- Text is plain and short, with no em dashes and no hype (Zuno rule).
+- Banned: purple gradients, glows as decoration, emoji as icons, identical rounded cards, one fade used everywhere.
+- After three failed rounds on the same item, stop and ask Dutch.
+
+The [PC Simulator page](https://www.roblox.com/games/92401274388677/PC-Simulator) describes building PCs, a workshop, server farms and overclocking. It gives no detail on expansion, so the expansion design below is original. The [AzrilichIdle channel](https://www.youtube.com/@AzrilichIdle) is tagged incremental and idle. Its videos were not watched for this plan.
+
+## Core loop and expansion
+
+| # | Step | What you decide | Automated by |
+| --- | --- | --- | --- |
+| 1 | Read the market | Which contracts to chase, each asking for II and skills | Era 6 |
+| 2 | Design the model | Size, skills to train, compression later | Era 8 |
+| 3 | Gather data | Crawl, license, buy or make it | Era 4 |
+| 4 | Clean data | Quality against quantity and time | Era 4 |
+| 5 | Buy parts | New, used or locked parts | Era 3 |
+| 6 | Assemble servers | Parts, slots, cooling, blueprint | Era 3 |
+| 7 | Rack and wire | Placement, network, fibre | Era 5 |
+| 8 | Power and cool | Supply, containment, liquid | Era 6 |
+| 9 | Train | Compute share, stop time, checkpoints | Era 7 |
+| 10 | Evaluate | Benchmarks set II and skill levels | Era 5 |
+| 11 | Tune and safety test | Helpfulness, honesty, risk | Era 8 |
+| 12 | Compress and deploy | Quantize or distill: cheaper, maybe duller | Era 7 |
+| 13 | Serve requests | Pricing, queues, tokens into cash | Era 2 |
+| 14 | Run operations | Faults, surges, user feedback back into data | Era 9 |
+| 15 | Reinvest and release | Research, expansion, or a new generation | Never |
+
+Steps unlock a few at a time, so Era 1 uses only 5, 6, 9, 13 and 15. Each one is hands-on first, then automated, so the loop grows without becoming a chore. Automation still lets you step in for a bonus.
+
+**Ten limits drive the expansion.** Fixing one exposes the next, and the top bar always names the tightest.
+
+| Limit | What it blocks | You fix it with |
+| --- | --- | --- |
+| Intelligence (II) | Contracts, skills, eras | Bigger models, better data, research |
+| Compute | Training and serving speed | Accelerators, more servers |
+| Memory | The largest model you can hold | GPU memory, more linked servers |
+| Storage | Data and checkpoints | Drives, storage racks |
+| Bandwidth | Servers working as one | Network cards, switches, fibre |
+| Data | Further training | Crawlers, licences, user feedback |
+| Power | Everything | Circuits, substations, solar, reactors |
+| Cooling | Clock speed; parts can burn | Fans, containment, liquid, immersion |
+| Space | More machines | Plots, floors, campuses, orbit |
+| Trust | Customers and big contracts | Safety tests, uptime, honest answers |
+
+**Expansion has 11 scales:** bench, rack, aisle, hall, building, campus, region, world, orbit, Moon, sun ring. Zooming out turns the last scale into one tile of the next, and you can always zoom back in.
+
+**Three reset layers:** Release (new model, keeps Weights), Relaunch (new company, keeps Patents) and Paradigm Shift (new architecture, keeps Insights and changes rules).
+
+**Active play, never required:** request surges, hardware faults to fix, demand forecasts, and choosing what to train. Idle income continues offline, capped at 8 hours and raised by skills.
+
+**First five minutes:** fit a memory stick into an old computer, press power, watch it predict a letter, train it, sell the first answer and see the first heat warning.
+
+## Servers you build
+
+The mechanics follow PC Simulator: [fit the CPU and cooler, then memory, board into case, power supply, drives and graphics card](https://en.namu.wiki/w/PC%20Simulator), close it, press the button and install the system from a USB stick. Parts, brands, art and names are all original.
+
+| Slot | Sets | Rule |
+| --- | --- | --- |
+| Chassis | Slots and airflow | Tower, open bench, 1U, 4U, blade, liquid sled, immersion tank, orbital module |
+| Board | Sockets and accelerator slots | Small boards have no accelerator slot |
+| Processor | How fast data reaches accelerators | Socket must match |
+| Cooler | Safe clock | Missing or weak: throttle, then burn |
+| Memory | Data handling | Generation must match the board |
+| Accelerators, 1 to 8 | Compute and model memory | The heart of the server |
+| Drives | Data and checkpoints | Speed limits training reads |
+| Power supply | Total watts | Must exceed the draw of all parts |
+| Network card | Cluster scaling | Needed to share one model |
+| Cables | Connects it all | Missed cable: no boot |
+
+- About 8 tiers per slot, 100+ parts in total.
+- Full PC Simulator behaviour: boot error codes, overclocking, overheating, locked parts, and a used market where parts can be worn, fake or carry ransomware.
+- Server stats come straight from the parts. A weak processor or network card starves good accelerators.
+- **Scale without tedium:** build one by hand, save it as a blueprint, then stamp whole racks. Open any server later to upgrade its parts, one at a time or across a fleet.
+
+## How the model grows
+
+**Size** is counted in parameters, in pM (millions). At 16 bits, 1 pM needs about 2 MB of memory to hold, and training needs several times more.
+
+**Intelligence Index (II)** = 10 × log10(1 + pM) × data quality (0.5 to 1.5) × training progress (0 to 1) + research points. This is a game formula. Bigger alone gives shrinking returns, so data and research matter.
+
+**Skills** each have levels I to V. A level needs II, training data of that kind and compute, and some need parts. Contracts ask for combinations.
+
+| Group | Skills | You see |
+| --- | --- | --- |
+| Talk | Chat, Translation, Voice | It answers, switches language, speaks |
+| Build | Code, Math, Computer Use | It writes a small app, then clicks through it |
+| Take in | Files, Vision, Audio | Pages, pictures and sound go in |
+| Make | :imageGen:, Video, Music | Static resolves into results |
+| Think | Reasoning, Web Search, Memory, Science | Thinking trail, sources, longer recall |
+| Act | Tools, Agents, Robotics, World Models | Helpers work around your campus |
+| Care | Safety, Speed | Fewer bad answers, faster replies |
+
+**Also grows:** context length, speed (tokens per second), reliability, cost per token, personality (from your tuning choices) and reputation.
+
+## Eras, AI concepts and economy
+
+Each era has 4 hardware types (40 total), one AI idea and one new mechanic.
+
+| Era | pM | II | AI idea | What you see in game |
+| --- | --- | --- | --- | --- |
+| 1 Desk | 0.001 | 0 | Predicting the next character | Letter odds bars, the model picks one |
+| 2 Garage | 1 | 3 | Tokens | Text splits into coloured chunks |
+| 3 Server Closet | 100 | 15 | Training and inference | A loss curve falls, then the model answers |
+| 4 Server Room | 1,000 | 28 | Attention and context | Lines link words; a context bar fills |
+| 5 Cage | 10,000 | 40 | :imageGen: diffusion | Static sharpens into a picture |
+| 6 Data Hall | 70,000 | 55 | Speech and video | Waveforms, then frames that hold together |
+| 7 Liquid Campus | 400,000 | 70 | Reasoning tokens | A thinking trail costs compute first |
+| 8 Power Plant | 2,000,000 | 90 | Agents and tools | Drones run errands between buildings |
+| 9 World Grid | 20,000,000 | 110 | World models | A tiny simulated town |
+| 10 Orbit and beyond | 100,000,000+ | 140+ | Fiction from here | Orbital racks, Moon halls, sun ring |
+
+**Accuracy rules.** [Training adjusts the model once; inference runs for every prompt](https://akash.codemypixel.com/blog/how-ai-models-work/). Language models write one token at a time, while [image models usually start from noise and remove it](https://www.aitooldiscovery.com/ai-infra/how-does-chatgpt-work). Model size is limited by memory, and nearly all power drawn becomes heat. PUE is total facility power divided by computing power; 1.0 is perfect. In-game numbers are invented for play, and the in-game codex says so.
+
+**Cost curve**
+
+- Cost of the next unit: base × 1.15 ^ owned (computed by repeated multiplication, per Zuno’s sim rules).
+- Each hardware type costs 8× the one before. Its payback is 120 s × 1.36 ^ tier.
+- Output doubles at 25, 50, 100, 150, 200 and 300 owned, and once on reaching each new era.
+- Release reward: Weights = floor(k × sqrt(lifetime tokens / threshold)). Set k and threshold in phase 2.
+
+An earlier script tested only 40 buildings and reached the last at 172 hours. Servers, parts, II, skills and resets are not in it. The full economy must be simulated in phase 2 before any length is promised.
+
+## Skill tree
+
+> ⚠️ Dutch’s skill tree design was not attached and was not found in the Zuno repo. The tree below is a placeholder until it arrives. It will then be written here node by node and replace this.
+
+Placeholder: one core node, six branches, 30 nodes and 2 keystones per branch (192 total). It opens in 3D as a chip die that lights up outward.
+
+| Branch | Examples | Keystones |
+| --- | --- | --- |
+| Silicon | Clock speed, memory, custom chips | Overclock: +50% output, +80% heat / Wafer Scale: one giant chip per rack |
+| Model | Batching, caching, quantization, distillation | Mixture of Experts / One Step Image |
+| Thermals | Airflow, liquid, heat reuse | Immersion / Sell the Heat |
+| Grid | Circuits, storage, generation | Island Mode / Reactor Fleet |
+| Business | Pricing, contracts, uptime | Free Tier: huge demand, low price / Enterprise Only |
+| Automation | Auto-buyers, blueprints, offline | Lights Out Ops / Self Improving Scheduler |
+
+- Node cost rises with distance from the core; Research points pay for it.
+- Keystones change how you play and have a real downside.
+- Respec is free at each release.
+- Controller and keyboard move along links; search and zoom work on phones.
+
+## 200 trophies
+
+100 bronze, 77 silver, 22 gold and 1 platinum. 24 are hidden and 16 are missable (one chance per save). The platinum needs all of them, so missed ones mean another of the three save slots. The tables show everything, so they are a spoiler list. Names fit Zuno’s 28 letter limit, and each needs its own emblem.
+
+| # | Name | What to do | Metal |
+| --- | --- | --- | --- |
+| 1 | Hello, World | Earn your first token. | Bronze |
+| 2 | It Guessed a Letter | Run your first prediction. | Bronze |
+| 3 | Desk Job | Own 10 units of desk hardware. | Bronze |
+| 4 | Fan Noise | Hit your first heat throttle. | Bronze |
+| 5 | Tripped Breaker | Run out of power for the first time. | Bronze |
+| 6 | Paying Customer | Sell to your first API customer. | Bronze |
+| 7 | Loss Going Down | Finish your first training run. | Bronze |
+| 8 | Batch of One | Buy your first batching upgrade. | Bronze |
+| 9 | Out of the Bedroom | Reach the Garage. | Bronze |
+| 10 | Closet Case | Reach the Server Closet. | Bronze |
+| 11 | Room for Racks | Reach the Server Room. | Bronze |
+| 12 | Caged In | Reach the Colocation Cage. | Silver |
+| 13 | Hall Pass | Reach the first Data Hall. | Silver |
+| 14 | Water Works | Reach the Liquid Campus. | Silver |
+| 15 | Own the Meter | Reach the Power Plant. | Silver |
+| 16 | More Than One Roof | Reach the World Grid. | Silver |
+| 17 | Low Orbit | Reach Orbit. | Gold |
+| 18 | Past the Map | Finish the last hardware tier. | Gold |
+| 19 | A Thousand Words | Make 1K tokens. | Bronze |
+| 20 | Million Token Club | Make 1M tokens. | Bronze |
+| 21 | Billion Served | Make 1B tokens. | Bronze |
+| 22 | Trillion Talk | Make 1T tokens. | Silver |
+| 23 | Quadrillion Quips | Make 1Qa tokens. | Silver |
+| 24 | Numbers Need Names | Make 1Qi tokens. | Silver |
+| 25 | Scientific Notation | Make 1e30 tokens. | Silver |
+| 26 | The Counter Gave Up | Make 1e42 tokens. | Gold |
+| 27 | Ramen Money | Earn $1K. | Bronze |
+| 28 | Seed Round | Earn $1M. | Bronze |
+| 29 | Unicorn | Earn $1B. | Bronze |
+| 30 | Bigger Than a Country | Earn $1T. | Silver |
+| 31 | Money Is a Rounding Error | Earn $1e30. | Gold |
+| 32 | Row of Twelve | Fill one full rack row. | Bronze |
+| 33 | Cable Management | Link 50 racks with fibre. | Bronze |
+| 34 | Hot Aisle, Cold Aisle | Build a contained aisle. | Bronze |
+| 35 | Liquid Assets | Install 25 coolant loops. | Bronze |
+| 36 | PUE 1.2 | Run a hall at PUE 1.2 or lower. | Silver |
+| 37 | PUE 1.05 | Run a hall at PUE 1.05 or lower. | Gold |
+| 38 | Full Plate | Buy 100 of one building. | Bronze |
+| 39 | Stacked | Buy 300 of one building. | Silver |
+| 40 | Nothing Idle | Hold 95% utilisation for 10 minutes. | Bronze |
+| 41 | Redundant | Survive a grid outage on backup. | Silver |
+| 42 | New Wall, Who Dis | Buy your first land plot. | Bronze |
+| 43 | Good Neighbours | Own 10 plots. | Bronze |
+| 44 | Sprawl | Own 25 plots. | Silver |
+| 45 | Zoning Board Nightmare | Own 60 plots. | Silver |
+| 46 | All of It | Own every plot on the map. | Gold |
+| 47 | Second Home | Open a second campus. | Silver |
+| 48 | Every Time Zone | Open a campus on every continent. | Gold |
+| 49 | Autocomplete | Ship the bigram model. | Bronze |
+| 50 | Chatty | Ship your first chat model. | Bronze |
+| 51 | Attention Paid | Unlock attention. | Bronze |
+| 52 | Long Memory | Reach a 1M token context. | Silver |
+| 53 | :imageGen: Ready | Unlock image generation. | Bronze |
+| 54 | Say It Back | Unlock speech. | Bronze |
+| 55 | Moving Pictures | Unlock video. | Silver |
+| 56 | Think First | Unlock reasoning. | Silver |
+| 57 | Has Tools | Unlock agents. | Silver |
+| 58 | World Builder | Unlock world models. | Gold |
+| 59 | Pure Noise | Watch a full denoise from step 0. | Bronze |
+| 60 | Six Fingers | Ship an image model undertrained. | Bronze |
+| 61 | Five Fingers | Fix the hands. | Bronze |
+| 62 | Gallery Wall | Save 25 different generated images. | Silver |
+| 63 | Fifty Steps | Run a 50 step image job. | Bronze |
+| 64 | One Step Wonder | Unlock one step distillation. | Silver |
+| 65 | First Branch | Buy your first skill. | Bronze |
+| 66 | Specialist | Finish one skill branch. | Bronze |
+| 67 | Double Major | Finish two skill branches. | Silver |
+| 68 | Full Ride | Finish four skill branches. | Silver |
+| 69 | Know It All | Buy every skill node. | Gold |
+| 70 | Keystone | Buy your first keystone. | Bronze |
+| 71 | No Regrets | Respec your skill tree. | Bronze |
+| 72 | Version Two | Release your first new model. | Bronze |
+| 73 | Point Releases | Release 5 models. | Bronze |
+| 74 | Model Zoo | Release 25 models. | Silver |
+| 75 | Deprecated | Release 100 models. | Gold |
+| 76 | Open Weights | Bank 1K Weights. | Silver |
+| 77 | Heavyweight | Bank 1M Weights. | Gold |
+| 78 | Set and Forget | Hire your first auto-buyer. | Bronze |
+| 79 | Lights Out | Automate every building in a hall. | Silver |
+| 80 | While You Were Out | Collect offline earnings. | Bronze |
+| 81 | Night Shift | Collect a full offline cap. | Bronze |
+| 82 | Perfect Batch | Clear a request surge with no drops. | Silver |
+| 83 | Firefighter | Fix 25 incidents by hand. | Silver |
+| 84 | Good Call | Win 10 demand forecasts. | Silver |
+| 85 | Speedrun (missable) | Reach the Garage in 30 minutes. | Silver |
+| 86 | Turn It Off and On (hidden) | Restart one server 10 times. | Bronze |
+| 87 | Touch Grass (hidden) | Look outside the window. | Bronze |
+| 88 | Ask It Anything (hidden) | Ask the model who you are. | Bronze |
+| 89 | It Says Sorry (hidden) | Catch 10 wrong answers. | Bronze |
+| 90 | First Contract | Sign an enterprise contract. | Bronze |
+| 91 | Five Nines | Keep 99.999% uptime for one hour. | Silver |
+| 92 | Rate Limited | Turn away 1K requests. | Bronze |
+| 93 | Household Name | Serve 1B requests. | Silver |
+| 94 | Sunny Side | Build a solar field. | Bronze |
+| 95 | Split the Atom | Build a reactor. | Silver |
+| 96 | Off the Grid | Make all your own power. | Silver |
+| 97 | Lights On | Play through a full day and night. | Bronze |
+| 98 | Tour Guide | Fly the camera over every building. | Bronze |
+| 99 | Centurion | Play for 100 hours. | Silver |
+| 100 | First Screwdriver | Assemble your first server. | Bronze |
+
+| # | Name | What to do | Metal |
+| --- | --- | --- | --- |
+| 101 | It Posts | Boot a server on the first try. | Bronze |
+| 102 | Three Short Beeps | Boot with a missing part. | Bronze |
+| 103 | Wrong Socket | Try to fit an incompatible CPU. | Bronze |
+| 104 | Paste Master | Apply thermal paste perfectly 10 times. | Bronze |
+| 105 | Magic Smoke | Burn out a part. | Bronze |
+| 106 | Silent Night | Finish a server with no fan over 30% load. | Bronze |
+| 107 | Overclocker | Run a stable overclock. | Bronze |
+| 108 | Edge of Stable | Hold the top overclock for 1 hour. | Silver |
+| 109 | Clean Build | Route every cable in one server. | Bronze |
+| 110 | Spaghetti Code | Run a server with every cable crossed. | Bronze |
+| 111 | Blueprint | Save your first server design. | Bronze |
+| 112 | Copy Paste | Build 100 servers from one blueprint. | Silver |
+| 113 | Parts Hoarder | Own every part at least once. | Gold |
+| 114 | Flagship | Build a server with all top tier parts. | Silver |
+| 115 | Used But Not Abused | Buy a part from the used market. | Bronze |
+| 116 | Read the Label | Spot a fake part before buying. | Bronze |
+| 117 | Full Slots | Fill every slot on an 8 card board. | Bronze |
+| 118 | Under Water | Build your first liquid sled. | Bronze |
+| 119 | Deep Bath | Build an immersion tank. | Silver |
+| 120 | One Million | Reach 1 pM. | Bronze |
+| 121 | Billionaire Brain | Reach 1,000 pM. | Bronze |
+| 122 | Trillion Club | Reach 1,000,000 pM. | Gold |
+| 123 | Too Big to Fit | Start a model your memory cannot hold. | Bronze |
+| 124 | Shrink Ray | Halve a model with no II lost. | Bronze |
+| 125 | Small but Mighty | Reach II 50 under 1,000 pM. | Silver |
+| 126 | Sharp as a Tack | Reach II 25. | Bronze |
+| 127 | Honor Roll | Reach II 75. | Silver |
+| 128 | Genius Grant | Reach II 100. | Silver |
+| 129 | Off the Chart | Reach II 150. | Gold |
+| 130 | Good Talker | Max the Chat skill. | Silver |
+| 131 | Ships on Friday | Max the Code skill. | Silver |
+| 132 | Look, No Hands | Max Computer Use. | Silver |
+| 133 | Read the Whole PDF | Max File Handling. | Silver |
+| 134 | Twenty Twenty | Max Vision. | Silver |
+| 135 | Art Department | Max Image Generation. | Silver |
+| 136 | Golden Voice | Max Voice. | Silver |
+| 137 | Director’s Cut | Max Video. | Silver |
+| 138 | Show Your Work | Max Reasoning. | Silver |
+| 139 | Carry the One | Max Math. | Silver |
+| 140 | Cite Your Sources | Max Web Search. | Silver |
+| 141 | Never Forgets | Max Memory. | Silver |
+| 142 | Polyglot | Max Translation. | Silver |
+| 143 | Peer Review | Max Science. | Silver |
+| 144 | Hands On | Max Robotics. | Silver |
+| 145 | Team Player | Run 100 agents on one job. | Silver |
+| 146 | Do No Harm | Max Safety. | Silver |
+| 147 | Renaissance Model | Hold level III in every skill. | Gold |
+| 148 | Jack of All Trades | Max every skill. | Gold |
+| 149 | Data Miner | Collect your first terabyte. | Bronze |
+| 150 | Garbage In | Train on unfiltered data. | Bronze |
+| 151 | Squeaky Clean | Train on data rated 100% clean. | Bronze |
+| 152 | Fair and Square | Train only on licensed data. | Bronze |
+| 153 | Benchmarked | Top a public leaderboard. | Bronze |
+| 154 | Overfit | Ace a test and fail the real job. | Bronze |
+| 155 | Early Stopping | Stop training at the best moment. | Bronze |
+| 156 | No Sleep | Finish a 24 hour training run. | Bronze |
+| 157 | Checkpoint Saved | Recover a crashed training run. | Bronze |
+| 158 | Contract Killer | Complete 500 contracts. | Silver |
+| 159 | Paradigm Shift | Do your first paradigm shift. | Silver |
+| 160 | First Words (hidden, missable) | Read the very first thing your model says. | Silver |
+| 161 | The Cat (hidden) | Find the cat in the server room. | Bronze |
+| 162 | Seven of Them (hidden) | Find all seven sticky notes. | Bronze |
+| 163 | Cheat Thermostat (hidden) | Enter the old cheat code on the thermostat. | Bronze |
+| 164 | 3 AM Thoughts (hidden) | Talk to the model at 3 AM. | Bronze |
+| 165 | Duck Debugger (hidden) | Explain a fault to the rubber duck. | Bronze |
+| 166 | The Basement (hidden) | Find the door under Era 1. | Bronze |
+| 167 | Old Friend (hidden) | Boot your first laptop in Orbit. | Bronze |
+| 168 | Hello Again (hidden) | Ask the model to remember your first words. | Bronze |
+| 169 | Blue Screen (hidden) | Crash a server in the most dramatic way. | Bronze |
+| 170 | Forty Two (hidden) | Hold exactly 42 of five buildings. | Bronze |
+| 171 | Please and Thank You (hidden) | Be polite to the model 100 times. | Bronze |
+| 172 | Do You Dream (hidden) | Watch the idle model for 10 minutes. | Bronze |
+| 173 | Haunted Rack (hidden) | Find the rack that draws power while off. | Bronze |
+| 174 | Signal From Orbit (hidden) | Decode the orbital message. | Gold |
+| 175 | The Other Lab (hidden) | Find the rival’s abandoned campus. | Bronze |
+| 176 | Pixel Perfect (hidden) | Hide a picture in the floor with racks. | Bronze |
+| 177 | Morse Rack (hidden) | Spell a word with status lights. | Bronze |
+| 178 | Zero Days (hidden) | Restore from a ransomware attack. | Bronze |
+| 179 | Meta (hidden) | Train the model on its own game manual. | Bronze |
+| 180 | Day One Believer (missable) | Keep your first customer to Era 5. | Silver |
+| 181 | No Burnouts (missable) | Reach Era 4 without burning a part. | Silver |
+| 182 | First Try (missable) | Pass your first benchmark at once. | Silver |
+| 183 | Bootstrapped (missable) | Reach Era 3 without a loan. | Silver |
+| 184 | Honest Machine (missable) | Reach Era 6 with no misleading answer. | Silver |
+| 185 | By Hand (missable) | Reach Era 3 with no auto-buyer. | Silver |
+| 186 | The Original (missable) | Keep your first server running to Orbit. | Gold |
+| 187 | The Offer (missable) | Turn down the buyout before Era 5. | Silver |
+| 188 | Founding Data (missable) | Keep your first dataset untouched. | Silver |
+| 189 | Blackout Hero (missable) | Save every job in the first blackout. | Silver |
+| 190 | One Shot Launch (missable) | Launch orbital compute first time. | Silver |
+| 191 | Secret Keeper (missable) | Never leak a customer’s file. | Silver |
+| 192 | Deadline Legend (missable) | Meet every contract deadline in an era. | Silver |
+| 193 | Green From Day One (missable) | Never buy fossil power. | Gold |
+| 194 | Moonshot | Build a data hall on the Moon. | Gold |
+| 195 | Dyson Draft | Build the first ring of sun collectors. | Gold |
+| 196 | Million Servers | Run 1M servers at once. | Gold |
+| 197 | Ten Dot Oh | Release your tenth model family. | Silver |
+| 198 | All Systems | Have every step of the loop automated. | Silver |
+| 199 | Full Circle | Finish the game and start a new save. | Bronze |
+| 200 | Technological Singularity | Earn every other trophy. | Platinum |
+
+## Look, UI, tokens and sound
+
+**Art:** a daylight diorama with a tilt camera you can orbit and zoom. Chunky, readable hardware with worn edges, labels and cable runs. Light along a cable means real data flow. Not a dark neon server room.
+
+**Palette:** floor #DCE3E6, ink #15222B, cold #2F7FD1, hot #E4572E, copper #B8743A. Type: Saira for numbers and headings, Figtree for text (both already in Zuno).
+
+**Signature moment:** buying a plot pushes the wall out, the floor tiles drop in and the camera pulls back.
+
+**UI:** one top line (cash, tokens per second, the tightest limit), a build tray at the bottom, everything else opens from the building you click. It works with mouse, touch, keys and controller, in all six Zuno themes, with reduced motion. Animations follow the thing being changed, and everyday ones finish in under half a second.
+
+**Tokens like :imageGen:** (read here as inline capability icons you can type as a developer)
+
+- Any game string may contain `:imageGen:`, `:speech:`, `:video:`, `:reason:`, `:agent:`, `:gpu:`, `:heat:`, `:power:`.
+- One registry file maps each to an icon, a label for screen readers and a small live demo.
+- One component renders them in tooltips, the tree, trophies and dialogue.
+- An unknown token fails a test. A dev page shows every token at every size and theme.
+- The `:imageGen:` demo really denoises: it blends seeded noise into a picture over the chosen number of steps. No image model runs.
+
+**Sound** (nobody has heard any of it yet)
+
+| Layer | Source | Reacts to |
+| --- | --- | --- |
+| Room bed: fans, hum | Openly licensed recordings | Rack count, heat |
+| Relays, latches, floor tiles | Openly licensed recordings | Buying, building |
+| UI ticks and chimes | Synthesized in D major, like Zuno’s sfx.ts | Clicks, trophies |
+| Music, one theme per era | Openly licensed recordings, no generated music | Era, surges |
+
+Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and loop seams, and listed in a credits file.
+
+## Build plan and performance
+
+**Fits the [Zuno repo](https://github.com/WorkableProjects/Zuno):** React, TypeScript, three.js in `src/games/coldaisle/`, with `sim/`, `field3d/` and `ui/`. The sim is seeded, ticks 10 times a second and follows Zuno’s math rules. Three save slots with export. Trophies go in `trophyData.ts`. Jolt is skipped unless falling crates prove worth it. No subagents unless you ask.
+
+**Performance budget** (targets, not measured)
+
+- Browser only: static files on Zuno, WebGL2, no game server, no install.
+- 60 fps at 1080p on a laptop without a gaming GPU. Phones supported with simpler scenes.
+- At most 150 draw calls and 500K triangles. Only the current scale is drawn in detail.
+- One instanced mesh per hardware type. Fleets are simulated as groups, never one by one.
+- The sim runs in a Web Worker and catches up after a background tab sleeps.
+- First load under 30 MB; later eras download when needed.
+- Saves stay in the browser, in three slots with file export. Numbers past 1e308 need a big number type.
+- Flat memory over a 10 minute run.
+
+**Phases** (each ends at a gate; a failed gate means redo)
+
+| Release | Phase | Build | Gate |
+| --- | --- | --- | --- |
+| 0.1 | Grey slice | Server building, one limit, first contract | Building is fun for 10 minutes with plain boxes |
+| 0.2 | Economy | All limits, II, full simulator, offline | Simulated curve has no long dead stretch |
+| 0.3 | First act | Eras 1 to 3 final art, parts, blueprints, sound | Passes the slop review at full size |
+| 0.5 | Growth | Eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text |
+| 0.7 | Scale | Eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine |
+| 0.9 | Beyond | Orbit, Moon, sun ring, Paradigm Shift | A scripted save reaches the end |
+| 1.0 | Completion | 200 trophies, secrets, missables, polish | Every trophy proven reachable |
+
+**Review after every step**
+
+1. Screenshot every era on desktop, phone landscape and phone portrait.
+2. Look at them full size and list the ten weakest things.
+3. Fix the worst three.
+4. Take the same shots again. Revert if it is not better.
+
+Typecheck and the few relevant tests run locally; CI runs the rest. Nothing merges without your OK.
+
+## Still needed from you
+
+- [ ] Attach the skill tree design.
+- [ ] Keep the name Cold Aisle, or pick another.
+- [ ] Confirm what `:imageGen:` should do, if it is not the inline icon described above.
