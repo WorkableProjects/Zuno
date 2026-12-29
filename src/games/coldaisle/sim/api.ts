@@ -4,7 +4,7 @@
  * The engine mutates the GameState it is given; views and events are fresh plain objects (they cross a worker).
  */
 import type {
-  BlueprintId, BootCode, BranchId, CableRoute, CableRunId, CampusId, CodexId, ContractState, CoolingKind, DataKind, DataSource,
+  BlueprintId, BootCode, BranchId, CableRoute, CableRunId, CampusId, CodexId, ContractState, CoolingKind, CrateState, DataKind, DataSource,
   DatasetState, EraId, FeatFlag, FeatureId, ForecastState, GameState, HardwareId, IncidentState, LimitId, MarketState, MissableId,
   MissableState, ModelState, NodeId, NoteId, OfflineReport, PartId, PartItem, PlotId, PowerKind, Precision, ResearchId,
   ResetLayer, SaveSettings, ScaleId, ServerState, SkillId, SkillLevel, SlotKind, StepId, StoryChoiceId, TileFace, TrainingJob, TuningAxis,
@@ -28,7 +28,9 @@ export type Action =
   | { type: "buyUsed"; uid: number }
   | { type: "unlockPart"; uid: number }
   | { type: "scrapPart"; uid: number }
-  | { type: "buyHardware"; hardwareId: HardwareId; amount: BuyAmount }
+  /** deliver: it comes in a crate and works once that is unpacked. Without it, it stands on the floor at once. */
+  | { type: "buyHardware"; hardwareId: HardwareId; amount: BuyAmount; deliver?: boolean }
+  | { type: "unpack"; uid: number }
   // assemble
   | { type: "newServer" }
   | { type: "selectServer"; uid: number | null }
@@ -53,8 +55,8 @@ export type Action =
   // space, power, cooling
   | { type: "buyPlot"; plotId: PlotId }
   | { type: "openCampus"; campusId: CampusId }
-  | { type: "buildPower"; kind: PowerKind; amount: BuyAmount }
-  | { type: "buildCooling"; kind: CoolingKind; campus: CampusId; amount: BuyAmount }
+  | { type: "buildPower"; kind: PowerKind; amount: BuyAmount; deliver?: boolean }
+  | { type: "buildCooling"; kind: CoolingKind; campus: CampusId; amount: BuyAmount; deliver?: boolean }
   // train, evaluate, tune, compress, serve
   | { type: "startTraining"; datasetUids: number[]; computeShare: number }
   | { type: "setComputeShare"; share: number }
@@ -121,6 +123,7 @@ export type SimEvent =
   | { type: "throttle"; serverUid: number | null; on: boolean }
   | { type: "burned"; serverUid: number | null; partId: PartId }
   | { type: "bought"; what: "part" | "hardware" | "server" | "power" | "cooling" | "node" | "research"; id: string; count: number }
+  | { type: "unpacked"; what: CrateState["what"]; id: string; count: number }
   | { type: "token"; count: number }
   | { type: "predicted"; letter: string }
   | { type: "plot"; plotId: PlotId }
@@ -268,6 +271,8 @@ export interface View {
   parts: PartView[];
   usedMarket: (Priced & { item: PartItem; inspected: boolean })[];
   hardware: HardwareView[];
+  /** Waiting to be unpacked, oldest first. */
+  crates: CrateState[];
   blueprints: { id: BlueprintId; name: string; count: number; unitCost: number; buildable: number }[];
   datasets: DatasetState[];
   model: ModelView;

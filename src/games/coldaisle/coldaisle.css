@@ -19,7 +19,7 @@
   position: fixed;
   inset: 0;
   z-index: 40;
-  overflow: hidden;
+  overflow: clip;
   background: var(--ca-floor);
   color: var(--ca-ink);
   font-family: var(--ca-font-body);
@@ -1183,3 +1183,85 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── The bench: the machine in the middle, the jobs above, the parts on the lower edge ── */
+.ca-bench { position: absolute; z-index: 22; inset: 0; overflow: clip; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: max(70px, calc(env(safe-area-inset-top) + 62px)); pointer-events: none; }
+.ca-bench > * { pointer-events: auto; }
+.ca-bench > .ca-coach { order: 2; width: min(620px, calc(100% - 20px)); }
+/* The tutorial speaks for it: only the button for keys stays, and it takes no room. */
+.ca-bench > .ca-coach ~ .ca-bench-line { position: absolute; left: 10px; min-height: 0; padding: 0; border: 0; background: none; }
+.ca-bench > .ca-coach ~ .ca-bench-line :is(b, p) { display: none; }
+.ca-bench-jobs { display: flex; gap: 3px; box-sizing: border-box; max-width: calc(100% - 20px); margin: 0; padding: 5px 8px; border-radius: 3px; background: rgba(21, 34, 43, 0.94); color: #a9bcc8; font: 600 12px/1 var(--ca-font-head); list-style: none; animation: ca-bench-down 260ms cubic-bezier(0.22, 1, 0.36, 1) both; pointer-events: none; }
+.ca-bench-jobs li { display: flex; align-items: center; gap: 4px; padding: 3px 4px; white-space: nowrap; }
+.ca-bench-jobs li > i { display: grid; place-items: center; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 50%; }
+.ca-bench-jobs .is-done { color: #7fc39c; }
+.ca-bench-jobs .is-done > i { animation: ca-pop 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ca-bench-jobs .is-now { color: #ffb36b; }
+.ca-bench-jobs li:not(.is-now) span { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.ca-bench-line { display: flex; order: 3; align-items: center; gap: 10px; max-width: min(640px, calc(100% - 20px)); min-height: 38px; padding: 4px 12px; border: 2px solid var(--ca-ink); border-radius: 3px; background: var(--ca-paper); color: var(--ca-ink); animation: ca-bench-down 300ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both; }
+.ca-bench-line b { color: var(--ca-muted); font: 700 13px/1 var(--ca-font-head); font-variant-numeric: tabular-nums; }
+.ca-bench-line p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; animation: ca-page-in 200ms ease-out both; }
+.ca-bench-meter { flex: none; width: 90px; height: 8px; overflow: hidden; background: #c7d0d4; }
+.ca-bench-meter i { display: block; height: 100%; transform-origin: left; background: var(--ca-cold); transition: transform 120ms ease-out; }
+/* The button for keys and pad: there when it is reached, out of the way for a pointer. */
+.ca-by-keys:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; opacity: 0; }
+/* Never quite solid: a solid strip over the full width made Chromium draw the canvas behind it cut off at the top. */
+.ca-bench-edge { order: 9; box-sizing: border-box; width: 100%; margin-top: auto; padding: 8px max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); border-top: 3px solid rgba(21, 34, 43, 0.98); background: rgba(109, 81, 56, 0.98); animation: ca-bench-up 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ca-bench-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; overflow-x: auto; }
+.ca-bench-top .ca-btn { flex: none; }
+.ca-bench-top .is-selected { border-color: var(--ca-cold); box-shadow: inset 0 -3px 0 var(--ca-cold); }
+.ca-bench-top .ca-work-tabs { flex: none; flex-wrap: nowrap; margin: 0; padding: 0; border: 0; }
+.ca-bench-top .ca-tab-marker { top: auto; bottom: 0; }
+.ca-bench-leave { position: sticky; right: 0; margin-left: auto; box-shadow: -8px 0 0 #6d5138; }
+.ca-bench-parts { display: flex; gap: 8px; min-height: 96px; overflow-x: auto; }
+.ca-bench-card { position: relative; display: grid; flex: none; align-content: start; width: 138px; min-height: 92px; padding: 8px 10px; border: 2px solid var(--ca-ink); border-radius: 3px; background: var(--ca-paper); color: var(--ca-ink); font: inherit; text-align: left; cursor: grab; touch-action: pan-x; user-select: none; -webkit-user-select: none; transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1); animation: ca-rise 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ca-bench-card:nth-child(2) { animation-delay: 30ms; } .ca-bench-card:nth-child(3) { animation-delay: 60ms; } .ca-bench-card:nth-child(n + 4) { animation-delay: 90ms; }
+.ca-bench-card:hover { transform: translateY(-5px); }
+.ca-bench-card:active { transform: translateY(-8px) rotate(-1.5deg); }
+.ca-bench-card strong { margin-top: 3px; font: 700 14px/1.15 var(--ca-font-head); }
+.ca-bench-card small { color: var(--ca-muted); font-size: 12px; line-height: 1.25; }
+.ca-bench-card.is-now { border-color: #e0852f; box-shadow: inset 0 -4px 0 #e0852f; }
+.ca-bench-card.is-held { opacity: 0.25; transform: scale(0.94); }
+.ca-bench-card.is-sale { background: #dfe5e4; cursor: pointer; }
+.ca-bench-card.is-sale b { position: absolute; top: 8px; right: 8px; padding: 3px 7px; border-radius: 3px; background: var(--ca-copper); color: #fff; font: 700 14px/1 var(--ca-font-head); }
+.ca-bench-card.is-sale:disabled { opacity: 0.55; cursor: default; transform: none; }
+.ca-bench-card:focus-visible { outline: 3px solid var(--focus-ring, #f0a04b); outline-offset: -4px; }
+.ca-bench-note { align-self: center; margin: 0 8px; color: #fff; font-weight: 600; }
+@keyframes ca-bench-up { from { transform: translateY(100%); } }
+@keyframes ca-bench-down { from { opacity: 0; transform: translateY(-18px); } }
+/* ── Training, one step at a time ── */
+.ca-steps { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 0 10px; padding: 0; border-bottom: 4px solid var(--ca-edge); list-style: none; }
+.ca-steps > i { position: absolute; bottom: -4px; left: 0; width: 25%; height: 4px; background: var(--ca-copper); transform: translateX(calc(var(--ca-at) * 100%)); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ca-steps button { width: 100%; min-height: 38px; padding: 0 4px; border: 0; background: none; color: var(--ca-ink); font: 700 14px/1 var(--ca-font-head); cursor: pointer; }
+.ca-steps button:disabled { color: var(--ca-muted); cursor: default; }
+.ca-steps .is-done { color: #1f7a4d; }
+.ca-step { animation: ca-page-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.ca-sheet { display: grid; margin-bottom: 10px; border: 1px solid var(--ca-edge); background: repeating-linear-gradient(#fffdf7 0 39px, #cfd9de 39px 40px); }
+.ca-sheet button { height: 40px; padding: 0 12px; border: 0; background: none; color: var(--ca-ink); font: 500 14px/1 ui-monospace, Menlo, Consolas, monospace; text-align: left; cursor: pointer; }
+.ca-sheet span { position: relative; display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 24px; transition: opacity 160ms ease-out; }
+.ca-sheet span::after { content: ""; position: absolute; top: 11px; right: 0; left: 0; height: 3px; background: #c4452a; transform: scaleX(0); transform-origin: left; transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ca-sheet .is-struck span { opacity: 0.6; }
+.ca-sheet .is-struck span::after { transform: scaleX(1); }
+.ca-crates { display: grid; gap: 6px; margin-bottom: 14px; }
+@media (max-width: 1100px) {
+  .ca-bench-jobs li:not(.is-now) span { display: none; }
+}
+@media (max-width: 760px) {
+  .ca-bench { padding-top: max(124px, calc(env(safe-area-inset-top) + 116px)); }
+  .ca-bench-card { width: 124px; }
+  .ca-bench-jobs { gap: 0; padding: 5px 4px; }
+}
+@media (max-height: 460px) {
+  .ca-bench { padding-top: 54px; }
+  .ca-bench-jobs { display: none; }
+  /* A low picture: the line stands beside the machine, not over it. */
+  .ca-bench-line, .ca-bench > .ca-coach { align-self: flex-start; width: auto; max-width: min(290px, 34%); margin-left: 10px; }
+  .ca-hide-sm { display: none; }
+  .ca-bench-top { margin-bottom: 4px; }
+  .ca-bench-edge { padding-top: 4px; padding-bottom: 4px; }
+  .ca-bench-parts { min-height: 52px; }
+  .ca-bench-card { width: 150px; min-height: 48px; padding: 4px 8px; }
+  .ca-bench-card svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .ca-bench *, .ca-step { animation: none !important; transition: none !important; } }
+:root[data-motion="reduced"] :is(.ca-bench *, .ca-step) { animation: none !important; transition: none !important; }

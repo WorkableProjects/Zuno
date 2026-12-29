@@ -15,6 +15,7 @@ import {
   BENCH_POS,
   BOX_STACK_POS,
   BREAKER_POS,
+  CRATE_POS,
   DESK_POS,
   DOOR_H,
   DOOR_W,
@@ -58,6 +59,8 @@ export interface HeroRoom {
   /** The glass of the desk monitor, MONITOR_GLASS wide and high. */
   monitor: THREE.Mesh;
   plotSlots: PlotSlot[];
+  /** Deliveries that wait beside the desk; up to three are drawn. */
+  setCrates: (count: number) => void;
   interactables: THREE.Object3D[];
   update: (
     dt: number,
@@ -858,6 +861,35 @@ export function buildHeroRoom(tex: StageTextures, hardware: HardwareRegistry): H
   stackGroup.add(stackA, stackB);
   group.add(stackGroup);
 
+  // Deliveries: one instanced box, dropped from a hand's height when it comes
+  const CRATE_SPOTS = [[0, 0.21, 0, 0.06], [-0.03, 0.6, 0.01, -0.12], [-0.62, 0.21, 0.1, 0.22]] as const;
+  const crates = new THREE.InstancedMesh(trackG(new RoundedBoxGeometry(CRATE_POS.w, 0.4, CRATE_POS.d, 2, 0.012)), matCardboard, 3);
+  const crateTape = new THREE.InstancedMesh(trackG(new THREE.BoxGeometry(CRATE_POS.w + 0.004, 0.404, 0.07)), matCopper, 3);
+  crates.position.set(CRATE_POS.x, 0, CRATE_POS.z);
+  crateTape.position.copy(crates.position);
+  crates.castShadow = true;
+  crates.frustumCulled = crateTape.frustumCulled = false;
+  pickable(crates, { kind: "crates" });
+  group.add(crates, crateTape);
+  let crateCount = -1, crateT = 1;
+  const drawCrates = () => {
+    CRATE_SPOTS.forEach(([x, y, z, turn], i) => {
+      const last = i === Math.min(3, crateCount) - 1, fall = last ? (1 - crateT) * (1 - crateT) * 0.5 : 0;
+      instDummy.position.set(x, y + fall, z);
+      instDummy.rotation.set(0, turn, 0);
+      instDummy.scale.setScalar(i < crateCount ? 1 : 0);
+      instDummy.updateMatrix();
+      crates.setMatrixAt(i, instDummy.matrix);
+      crateTape.setMatrixAt(i, instDummy.matrix);
+    });
+    instDummy.scale.setScalar(1);
+    instDummy.rotation.set(0, 0, 0);
+    crates.instanceMatrix.needsUpdate = crateTape.instanceMatrix.needsUpdate = true;
+    crates.computeBoundingSphere();
+    crates.visible = crateTape.visible = crateCount > 0;
+    shadowDirty = true;
+  };
+
   // ── Sagging Cables Routed Cleanly Behind Tabletops into Model Plinth Collar ──
   const benchToModelCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(BENCH_POS.x + HERO_LOCAL.x + 0.02, BENCH_POS.h + 0.14, BENCH_POS.z + HERO_LOCAL.z - 0.22),
@@ -950,6 +982,13 @@ export function buildHeroRoom(tex: StageTextures, hardware: HardwareRegistry): H
     plotSlots,
     interactables,
 
+    setCrates: (count) => {
+      if (count === crateCount) return;
+      crateT = crateCount >= 0 && count > crateCount ? 0 : 1;
+      crateCount = count;
+      drawCrates();
+    },
+
     setCutaway: (overview: boolean) => {
       if (isOverview === overview) return;
       isOverview = overview;
@@ -1031,6 +1070,7 @@ export function buildHeroRoom(tex: StageTextures, hardware: HardwareRegistry): H
 
     update: (dt, elapsed, reduced, showMotes, flowBench, flowModel, heatShare) => {
       bench.update(dt, elapsed, reduced, heatShare);
+      if (crateT < 1) { crateT = reduced ? 1 : Math.min(1, crateT + dt / 0.32); drawCrates(); }
 
       // Data-flow light packets travelling along bench->model and desk->model cables (1 InstancedMesh update)
       const bSpeed = 0.24 + Math.min(1, Math.max(0, flowBench)) * 0.65;

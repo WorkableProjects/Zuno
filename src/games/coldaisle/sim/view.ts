@@ -39,7 +39,7 @@ export function view(s: GameState): View {
     inventory: s.inventory,
     parts: PARTS.map((p) => ({ partId: p.id, cost: p.price, affordable: s.money >= p.price, unlocked: p.era <= s.era, held: s.inventory.filter((x) => x.partId === p.id).length, fits: !!buildBenchView(s)?.fitting.some((uid) => s.inventory.some((it) => it.uid === uid && it.partId === p.id)) })),
     usedMarket: s.usedMarket.map((x) => ({ item: x.item, cost: x.price, affordable: s.money >= x.price, inspected: x.inspected })),
-    hardware,
+    hardware, crates: (s.crates ?? []).map((x) => ({ ...x })),
     blueprints: [], datasets: s.datasets, model,
     training: s.training ? { ...s.training, progress: s.training.needTF ? s.training.doneTF / s.training.needTF : 0, leftS: Math.max(0, (s.training.needTF - s.training.doneTF) / Math.max(0.001, c.trainTF * s.training.computeShare)) } : null,
     market: contracts, incidents: [], forecast: null,

@@ -1,9 +1,11 @@
 /** What to do next, in one line. Reads only the view: it never knows more than the player can see. */
 import { PART_BY_ID, RESEARCH_BY_ID } from "../data";
 import type { View } from "../sim/api";
+import type { CrateState } from "../types";
+import { HARDWARE_BY_ID } from "../data";
 import { formatDuration, formatNum } from "./format";
 
-export type WorkTab = "bench" | "machines" | "terminal" | "contracts" | "research";
+export type WorkTab = "bench" | "machines" | "crates" | "shop" | "terminal" | "contracts" | "research";
 export interface Hint { text: string; tab: WorkTab }
 
 export const BOOT_WORDS: Record<string, string> = {
@@ -17,9 +19,9 @@ export const BOOT_WORDS: Record<string, string> = {
   noDrive: "It needs a drive",
   noPsu: "It needs a power supply",
   psuTooSmall: "The power supply is too small",
-  missingCable: "Fit a cable kit and connect the cables",
+  missingCable: "It needs a cable kit",
   caseOpen: "Close the case",
-  noSystem: "Install the system",
+  noSystem: "It needs its system, from the USB stick",
   lockedPart: "A part is locked",
   deadPart: "A part is broken",
   ransomware: "There is malware on it",
@@ -29,7 +31,7 @@ export const BOOT_WORDS: Record<string, string> = {
 export function benchProblem(v: View): string | null {
   const code = v.bench?.problems[0];
   if (!code) return null;
-  return code === "missingCable" && v.bench!.server.slots.cable ? "Connect the cables" : BOOT_WORDS[code] ?? "Something is wrong";
+  return code === "missingCable" && v.bench!.server.slots.cable ? "Plug in the cables" : BOOT_WORDS[code] ?? "Something is wrong";
 }
 
 export const REFUSED: Record<string, string> = {
@@ -58,6 +60,15 @@ export const REFUSED: Record<string, string> = {
   locked: "That comes later.",
 };
 
+/** Fans or circuits, with the ones that still stand in a crate: the next one costs what comes after them. */
+export const plantOwned = (v: View, kind: "fan" | "circuit"): number =>
+  ((kind === "fan" ? v.layout.cooling.fan : v.layout.power.circuit) ?? 0) + v.crates.filter((c) => c.id === kind).reduce((n, c) => n + c.count, 0);
+
+export const crateName = (c: CrateState): string => {
+  const name = c.what === "hardware" ? HARDWARE_BY_ID.get(c.id)?.name ?? c.id : c.id === "fan" ? "Fan" : "Power circuit";
+  return c.count > 1 ? `${formatNum(c.count)} x ${name}` : name;
+};
+
 /** GB as people say it. */
 export function formatBytes(gb: number): string {
   let n = Math.max(0, gb) * 1e9;
@@ -80,9 +91,11 @@ export const isDrawn = (v: View): boolean => v.model.model.designPM !== undefine
 
 export function guide(v: View): Hint | null {
   const { model } = v.model;
+  const crate = v.crates[0];
+  if (crate) return { text: `Delivered: ${crateName(crate)}. Unpack it beside the desk.`, tab: "crates" };
   if (!model.deployed && model.pM < 0.01) return { text: "Deploy your small model on the computer. It starts to earn.", tab: "terminal" };
-  if (v.limits.cooling.share > 1) return { text: "Too hot: the machines slow down. Buy a fan.", tab: "machines" };
-  if (v.limits.power.share > 1) return { text: "Not enough power. Add a circuit.", tab: "machines" };
+  if (v.limits.cooling.share > 1) return { text: "Too hot: the machines slow down. Buy a fan.", tab: "shop" };
+  if (v.limits.power.share > 1) return { text: "Not enough power. Add a circuit.", tab: "shop" };
   if (v.training && v.training.progress >= 0.95) return { text: "It has learned about enough. Stop the training before it only repeats.", tab: "terminal" };
   if (!model.deployed) return { text: "Deploy the new model.", tab: "terminal" };
   const mine = v.market.active[0];
@@ -90,12 +103,12 @@ export function guide(v: View): Hint | null {
   const ready = v.market.offers.find((o) => o.qualified);
   if (ready) return { text: `${ready.client} wants you. Take the contract.`, tab: "contracts" };
   if (v.research.open.some((r) => r.affordable && RESEARCH_BY_ID.get(r.id)?.needs.every((n) => v.research.done.includes(n)))) return { text: "You have points for a research project.", tab: "research" };
-  if (v.training) return { text: `Training ${Math.floor(v.training.progress * 100)}%, about ${formatDuration(v.training.leftS)} left. More machines make it faster.`, tab: "machines" };
+  if (v.training) return { text: `Training ${Math.floor(v.training.progress * 100)}%, about ${formatDuration(v.training.leftS)} left. More machines make it faster.`, tab: "shop" };
   if (v.bench && !v.bench.server.powered && v.inventory.length + fitted(v) > 0) {
     const word = benchProblem(v);
     return { text: word ? `Your server: ${word[0].toLowerCase()}${word.slice(1)}.` : "Your server is ready. Power it on.", tab: "bench" };
   }
-  if (v.rates.computeTF < 5) return { text: "Buy desk machines. More compute sells more answers.", tab: "machines" };
+  if (v.rates.computeTF < 5) return { text: "Buy desk machines. More compute sells more answers.", tab: "shop" };
   if (!v.servers.some((s) => s.powered)) return { text: "Build your first server at the bench. The parts cost about $50.", tab: "bench" };
   if (v.era === 1) {
     if (isDrawn(v)) return drawn(v);

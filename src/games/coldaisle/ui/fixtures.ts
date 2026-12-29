@@ -156,6 +156,7 @@ export function createFixtureView(opts: { era?: EraId; scale?: ScaleId; money?: 
     parts: FIXTURE_TRAY_ITEMS.map((p) => ({ partId: p.id, cost: p.cost, affordable: (opts.money ?? 420) >= p.cost, unlocked: true, held: 1, fits: true })),
     usedMarket: [],
     hardware: [],
+    crates: [],
     blueprints: [],
     datasets: [],
     model: {

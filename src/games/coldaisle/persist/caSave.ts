@@ -227,6 +227,7 @@ function migrateInner(raw: unknown, slot?: number): MigrateResult {
     blueprints: Array.isArray(src.blueprints) ? (src.blueprints as GameState["blueprints"]) : [],
     fleet: Array.isArray(src.fleet) ? (src.fleet as GameState["fleet"]) : [],
     hardware: isObj(src.hardware) ? (src.hardware as GameState["hardware"]) : {},
+    crates: Array.isArray(src.crates) ? (src.crates as GameState["crates"]) : undefined,
     plots: Array.isArray(src.plots) ? src.plots.filter((p): p is string => typeof p === "string") : [...base.plots],
     campuses: Array.isArray(src.campuses) && src.campuses.length ? (src.campuses as GameState["campuses"]) : base.campuses,
     power: {

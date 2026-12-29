@@ -10,9 +10,33 @@ import {
   toNextDouble,
 } from "../economy/hardware";
 import { HARDWARE_ROWS as LAST_HARDWARE_RANK } from "../economy/eras";
-import type { GameState } from "../types";
+import type { CoolingKind, CrateState, GameState, PowerKind } from "../types";
 import type { ActionResult, BuyAmount, HardwareView, LayoutView, SimEvent } from "./api";
 import { cap } from "./math";
+
+/** How many of a kind stand in crates: they count for the price and the floor, not for the work. */
+export function crated(state: GameState, what: CrateState["what"], id: string): number {
+  let n = 0;
+  for (const c of state.crates ?? []) if (c.what === what && c.id === id) n += c.count;
+  return n;
+}
+
+/** One crate for each kind: what is bought before it is unpacked goes in the same one. */
+export function deliver(state: GameState, what: CrateState["what"], id: string, count: number): void {
+  const crates = (state.crates ??= []), same = crates.find((c) => c.what === what && c.id === id);
+  if (same) same.count += count;
+  else crates.push({ uid: state.nextUid++, what, id, count });
+}
+
+export function unpackAction(state: GameState, uid: number): { result: ActionResult; events: SimEvent[] } {
+  const crates = state.crates ?? [], at = crates.findIndex((c) => c.uid === uid);
+  if (at < 0) return { result: { ok: false, reason: "unknown" }, events: [{ type: "refused", reason: "unknown" }] };
+  const [{ what, id, count }] = crates.splice(at, 1);
+  if (what === "hardware") state.hardware[id] = (state.hardware[id] ?? 0) + count;
+  else if (what === "power") state.power.sources[id as PowerKind] = (state.power.sources[id as PowerKind] ?? 0) + count;
+  else state.cooling.units[id as CoolingKind] = (state.cooling.units[id as CoolingKind] ?? 0) + count;
+  return { result: { ok: true }, events: [{ type: "unpacked", what, id, count }] };
+}
 
 export interface HardwareTotals {
   computeTF: number;
@@ -31,6 +55,7 @@ export function hardwareTotals(state: GameState): HardwareTotals {
   let watts = 0;
   let space = 0;
   for (const h of HARDWARE) {
+    space += h.space * crated(state, "hardware", h.id);
     const count = state.hardware[h.id] ?? 0;
     if (count <= 0) continue;
     computeTF += hardwareCompute(h.rank, count);
@@ -57,11 +82,12 @@ export function buyHardwareAction(
   effects: Fold,
   spaceUsed: number,
   spaceCap: number,
+  inCrate = false,
 ): { result: ActionResult; events: SimEvent[] } {
   const def = HARDWARE_BY_ID.get(hardwareId);
   if (!def) return { result: { ok: false, reason: "unknown" }, events: [{ type: "refused", reason: "unknown" }] };
   if (def.era > state.era) return { result: { ok: false, reason: "era" }, events: [{ type: "refused", reason: "era" }] };
-  const owned = state.hardware[def.id] ?? 0;
+  const owned = (state.hardware[def.id] ?? 0) + crated(state, "hardware", def.id);
   const costMult = mulOf(effects, "hardwareCost");
   const count = amount === "max" ? hardwareAffordable(def.rank, owned, state.money, costMult) : amount;
   if (count < 1) return { result: { ok: false, reason: "money" }, events: [{ type: "refused", reason: "money" }] };
@@ -81,7 +107,8 @@ export function buyHardwareAction(
     return { result: { ok: false, reason: "money" }, events: [{ type: "refused", reason: "money" }] };
   }
   state.money = cap(state.money - cost);
-  state.hardware[def.id] = owned + actualCount;
+  if (inCrate) deliver(state, "hardware", def.id, actualCount);
+  else state.hardware[def.id] = (state.hardware[def.id] ?? 0) + actualCount;
   if (owned + actualCount > state.feats.best.oneHardwareOwned) {
     state.feats.best.oneHardwareOwned = owned + actualCount;
   }
@@ -107,7 +134,7 @@ export function buildHardwareViews(
   const costMult = mulOf(effects, "hardwareCost");
   const freeSpace = Math.max(0, spaceCap - spaceUsed);
   return HARDWARE.map((h) => {
-    const owned = state.hardware[h.id] ?? 0;
+    const owned = (state.hardware[h.id] ?? 0) + crated(state, "hardware", h.id);
     const unlocked = h.era <= state.era;
     const maxAffordable = hardwareAffordable(h.rank, owned, state.money, costMult);
     const maxFits = Math.floor(freeSpace / h.space);

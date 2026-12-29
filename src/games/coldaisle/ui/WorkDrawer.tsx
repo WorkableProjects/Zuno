@@ -28,18 +28,23 @@ export function WorkDrawer({ open, view, tab, helper, onTab, onComputer, onClose
 }) {
   return <Drawer open={open} title="Work" onClose={onClose}>
     {helper}
-    <nav className="ca-work-tabs" aria-label="Work station" style={{ "--ca-at": TABS.findIndex((t) => t.id === tab) } as CSSProperties}>
-      <i className="ca-tab-marker" aria-hidden="true" />
-      {TABS.map((t) => <button key={t.id} type="button" className="ca-btn ca-btn-compact ca-tab" data-coach={`tab-${t.id}`} aria-pressed={tab === t.id} onClick={() => onTab(t.id)}>{t.name}</button>)}
-      <button type="button" className="ca-btn ca-btn-compact" onClick={onComputer}>Computer</button>
-    </nav>
+    <WorkTabs tab={tab} onTab={onTab} onComputer={onComputer} />
     <div key={tab} className="ca-work-page">
       {tab === "bench" && <Bench view={view} onAction={onAction} />}
-      {tab === "machines" && <Machines view={view} onAction={onAction} />}
+      {tab === "machines" && <Machines view={view} onAction={onAction} byHand />}
     </div>
   </Drawer>;
 }
 
+export function WorkTabs({ tab, onTab, onComputer }: { tab: DrawerTab; onTab: (tab: DrawerTab) => void; onComputer: () => void }) {
+  return <nav className="ca-work-tabs" aria-label="Work station" style={{ "--ca-at": TABS.findIndex((t) => t.id === tab) } as CSSProperties}>
+      <i className="ca-tab-marker" aria-hidden="true" />
+      {TABS.map((t) => <button key={t.id} type="button" className="ca-btn ca-btn-compact ca-tab" data-coach={`tab-${t.id}`} aria-pressed={tab === t.id} onClick={() => onTab(t.id)}>{t.name}</button>)}
+      <button type="button" className="ca-btn ca-btn-compact" onClick={onComputer}>Computer</button>
+    </nav>;
+}
+
+/** The bench as a list, for a device that cannot show the room. Everybody else has BenchDesk. */
 function Bench({ view, onAction }: Props) {
   const pasteFrom = useRef<{ x: number; at: number } | null>(null);
   const bench = view.bench, server = bench?.server;
@@ -71,7 +76,7 @@ function Bench({ view, onAction }: Props) {
               <button type="button" className="ca-btn ca-btn-compact ca-btn-primary" data-coach={`fit-${slot}`} onClick={() => onAction({ type: "fitPart", serverUid: server.uid, partUid: item.uid })}>Fit</button>
             </div>)}
             {!some && mine.length === 0 && view.parts.filter((p) => p.unlocked && PART_BY_ID.get(p.partId)?.slot === slot).map((p) => <div className="ca-slot-row" key={p.partId}>
-              <span>{partName(p.partId)}<small>{detail(p.partId)}</small></span>
+              <span>{partName(p.partId)}<small>{partFacts(p.partId)}</small></span>
               <button type="button" className="ca-btn ca-btn-compact" disabled={!p.affordable} aria-label={`Buy ${partName(p.partId)} for ${money(p.cost)}`} onClick={() => onAction({ type: "buyPart", partId: p.partId })}>{money(p.cost)}</button>
             </div>)}
           </div>;
@@ -103,7 +108,7 @@ function Bench({ view, onAction }: Props) {
 }
 
 /** The one or two facts that decide a part. */
-function detail(id: string): string {
+export function partFacts(id: string): string {
   const p = PART_BY_ID.get(id);
   switch (p?.slot) {
     case "board": return `Socket ${p.socket}, memory gen ${p.memoryGen}`;

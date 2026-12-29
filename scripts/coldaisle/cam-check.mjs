@@ -39,7 +39,7 @@ for (let i = 0; i < 20; i++) { await page.mouse.wheel(0, 6); await page.waitForT
 const z = await page.evaluate(() => window.zooms), fine = z < 0.95 && z > 0.6; if (!fine) bad++;
 console.log(`${fine ? "ok  " : "FAIL"} overview: a small swipe zooms to ${z.toFixed(2)}`);
 await page.keyboard.press("m"); await page.waitForTimeout(600);
-const at = () => page.evaluate(() => ({ station: window.caStage.walkState().station?.kind ?? "none", tab: document.querySelector(".ca-drawer:not(.is-leaving) .ca-tab[aria-pressed=true]")?.textContent ?? "none" }));
+const at = () => page.evaluate(() => ({ station: window.caStage.walkState().station?.kind ?? "none", tab: document.querySelector(":is(.ca-bench, .ca-drawer:not(.is-leaving)) .ca-tab[aria-pressed=true]")?.textContent ?? "none" }));
 const expect = async (name, station, tab) => { await page.waitForTimeout(500); const a = await at(), ok = a.station === station && a.tab === tab; if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${name}: station ${a.station}, tab ${a.tab}`); };
 const bench = page.getByRole("button", { name: "Open the bench" }), machines = page.locator(".ca-tab").filter({ hasText: "Machines" });
 await bench.click(); await expect("the Bench button", "server", "Bench");

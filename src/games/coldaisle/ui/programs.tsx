@@ -2,7 +2,7 @@
  * The programs on the desk computer. One row in PROGRAMS is one program: name, picture, what it is for and its page.
  * A later update adds a row, or gives a `later` row its Page. Nothing else has to know.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Activity, BookOpen, Boxes, BrainCircuit, FlaskConical, GraduationCap, Handshake, MessageSquare, ShoppingCart, SquareTerminal, type LucideIcon } from "lucide-react";
 import type { Action, View } from "../sim/api";
 import type { LimitId, SkillLevel } from "../types";
@@ -15,7 +15,8 @@ import { trainGB } from "../economy/size";
 import { rngState } from "../sim/math";
 import { LIMIT_META } from "./fixtures";
 import { formatDuration, formatMoney, formatNum } from "./format";
-import { designOf, formatBytes, formatSize, isDrawn, sizesFor } from "./guide";
+import { crateName, designOf, formatBytes, formatSize, isDrawn, plantOwned, sizesFor } from "./guide";
+import { CleanByHand } from "./CleanByHand";
 import { completeCommand, runCommand } from "./shell";
 
 export interface Sample { at: number; cash: number; tf: number; load: number }
@@ -50,10 +51,10 @@ export const PROGRAMS: readonly Program[] = [
 /** Clean enough for the first eras; beyond it cleaning takes far longer. */
 const CLEAN_TO = 0.7;
 
-export function Machines({ view, onAction }: Props) {
+export function Machines({ view, onAction, byHand = false }: Props & { /** Standing at the crates: unpack them here. */ byHand?: boolean }) {
   const money = (n: number) => formatMoney(n, view.settings.notation);
   const plot = view.layout.plots.find((p) => !p.owned && p.open);
-  const fans = view.layout.cooling.fan ?? 0, circuits = view.layout.power.circuit ?? 0;
+  const fans = plantOwned(view, "fan"), circuits = plantOwned(view, "circuit");
   const fan = plantCost(COOLING.fan, fans, 1), circuit = plantCost(POWER.circuit, circuits, 1);
   const campus = view.layout.campuses[0]?.id ?? "home", l = view.limits;
   const row = (name: string, note: string, cost: number, hot: boolean, action: Action) => <div className={`ca-slot${hot ? " is-hot" : ""}`} key={name}>
@@ -61,6 +62,12 @@ export function Machines({ view, onAction }: Props) {
       <button type="button" className={`ca-btn ca-btn-compact${hot ? " ca-btn-primary" : ""}`} disabled={view.money < cost} aria-label={`Buy ${name} for ${money(cost)}`} onClick={() => onAction(action)}>{money(cost)}</button></div>
   </div>;
   return <section className="ca-work-section" aria-label="Machines">
+    {view.crates.length > 0 && <div className="ca-crates">
+      <h4>Delivered</h4>
+      {view.crates.map((c) => <div className="ca-slot is-hot" key={c.uid}><div className="ca-slot-row"><span><strong>{crateName(c)}</strong><small>Works once it is unpacked</small></span>
+        {byHand && <button type="button" className="ca-btn ca-btn-compact ca-btn-primary" data-coach="unpack" onClick={() => onAction({ type: "unpack", uid: c.uid })}>Unpack</button>}</div></div>)}
+      {!byHand && <p className="ca-work-note">It stands beside the desk. Get up and unpack it.</p>}
+    </div>}
     <div className="ca-slots">
       {row("Fan", `${formatNum(l.cooling.used)} of ${formatNum(l.cooling.cap)} W of heat removed`, fan, l.cooling.share > 0.85, { type: "buildCooling", kind: "fan", campus, amount: 1 })}
       {row("Power circuit", `${formatNum(l.power.used)} of ${formatNum(l.power.cap)} W in use`, circuit, l.power.share > 0.85, { type: "buildPower", kind: "circuit", amount: 1 })}
@@ -81,6 +88,7 @@ export function Machines({ view, onAction }: Props) {
 }
 
 function Terminal({ view, onAction }: Props) {
+  const [back, setBack] = useState<number | null>(null);
   const m = view.model.model, size = designOf(view), drawn = isDrawn(view), t = view.training;
   const need = dataNeedTB(size), ready = view.datasets.filter((d) => !d.job && d.amountTB > 0), busy = view.datasets.find((d) => d.job);
   const have = ready.reduce((n, d) => n + d.amountTB, 0), clean = have > 0 ? ready.reduce((n, d) => n + d.amountTB * d.quality, 0) / have : 0.5;
@@ -88,6 +96,16 @@ function Terminal({ view, onAction }: Props) {
   const missing = Math.max(0, need * 1.1 - have), fitsMemory = view.model.haveGB >= view.model.trainGB;
   const guess = (pM: number) => intelligence(pM, dataQuality(CLEAN_TO, 1, 1), 1, 0);
   const seconds = (pM: number) => trainNeedTF(pM) / Math.max(1e-9, view.rates.computeTF * 0.5);
+  /** One thing at a time: what the new model needs next. A step that is done can be looked at again. */
+  const steps = [
+    { name: "Size", done: drawn || !!t },
+    { name: "Text", done: !!t || (drawn && have >= need) },
+    { name: "Clean", done: !!t || (drawn && have >= need && !dirty) },
+    { name: "Train", done: false },
+  ];
+  const now = t ? 3 : steps.findIndex((s) => !s.done), at = back !== null && back < now && !t ? back : now;
+  const wait = busy?.job ? <div className="ca-loss-readout"><span>{busy.job.kind === "gather" ? "Gathering text" : "Your cleaning is worked through the rest"}</span><strong>{formatDuration(Math.ceil(busy.job.leftS))}</strong>
+    <div className="ca-loss-line"><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, 1 - busy.job.leftS / Math.max(0.1, busy.job.totalS)))})` }} /></div></div> : null;
   return <section className="ca-work-section" aria-label="Terminal">
     <h3>{m.name || "Bench-1"}</h3>
     <p className="ca-work-note">{formatSize(m.pM)} parameters, intelligence {view.model.ii.toFixed(1)}. {m.deployed ? `Earning ${formatMoney(view.rates.cashPerS, view.settings.notation)} a second.` : "Not deployed."}</p>
@@ -95,35 +113,40 @@ function Terminal({ view, onAction }: Props) {
       {!m.deployed && <button type="button" className="ca-btn ca-btn-primary" data-coach="deploy" disabled={!m.progress} onClick={() => onAction({ type: "deploy" })}>Deploy the model</button>}
       <button type="button" className="ca-btn" data-coach="predict" onClick={() => onAction({ type: "predict" })}>Predict a letter · {formatMoney(0.5)}</button>
     </div>
-    {t ? <div className="ca-loss-readout"><span>Training {formatSize(t.pM)}</span><strong>{Math.floor(t.progress * 100)}%</strong>
-      <div className="ca-loss-line" role="progressbar" aria-label="Training" aria-valuenow={Math.min(100, Math.floor(t.progress * 100))}><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, t.progress))})` }} /></div>
-      {t.loss.length > 1 && <Curve values={t.loss} name="Loss" />}
-      <small>Loss {t.loss[t.loss.length - 1]?.toFixed(2) ?? "none"}, about {formatDuration(t.leftS)} left. Stop near 100%: after that it only repeats its text.</small>
-      <button type="button" className={`ca-btn${t.progress >= 0.95 ? " ca-btn-primary" : ""}`} onClick={() => onAction({ type: "stopTraining" })}>Stop training</button>
-    </div> : <>
-      <h4>1. Pick a size</h4>
-      <div className="ca-slots">{sizesFor(view.era).map((pM) => {
-        const gb = trainGB(pM), short = view.model.haveGB < gb;
-        return <button key={pM} type="button" className={`ca-btn ca-size${pM === size ? " is-selected" : ""}`} aria-pressed={pM === size} onClick={() => onAction({ type: "designModel", pM, skills: SKILLS.length ? [SKILLS[0].id] : [], name: `Bench-${formatSize(pM)}` })}>
-          <strong>{formatSize(pM)}</strong><small>Intelligence up to {guess(pM).toFixed(1)}. Needs {formatBytes(gb)} of memory{short ? `, you have ${formatBytes(view.model.haveGB)}` : ""}. About {formatDuration(seconds(pM))}.</small>
-        </button>;
-      })}</div>
-      {view.era === 1 && <p className="ca-work-note">The Garage opens with a 1M model of intelligence {GATE_II[1]}.</p>}
-      {(drawn || m.pM > 0.01) && <>
-        <h4>2. Text</h4>
-        <p className="ca-work-note">{formatBytes(have * 1000)} of {formatBytes(need * 1000)} for {formatSize(size)}, {Math.round(clean * 100)}% clean.{busy?.job ? ` ${busy.job.kind === "gather" ? "Gathering" : "Cleaning"}, ${formatDuration(Math.ceil(busy.job.leftS))} left.` : ""}</p>
-        <div className="ca-work-actions">
-          {missing > 0 && <button type="button" className="ca-btn" disabled={!!busy} onClick={() => onAction({ type: "gatherData", kind: "text", source: "crawl", amountTB: missing })}>Gather {formatBytes(missing * 1000)} of text</button>}
-          {dirty && <button type="button" className="ca-btn" disabled={!!busy} onClick={() => onAction({ type: "cleanData", uid: dirty.uid, quality: CLEAN_TO })}>Clean the text to {Math.round(CLEAN_TO * 100)}%</button>}
-        </div>
-        <h4>3. Train</h4>
+    <h4>The next model</h4>
+    <ol className="ca-steps" style={{ "--ca-at": at } as CSSProperties}><i aria-hidden="true" />{steps.map((s, i) => <li key={s.name}><button type="button" className={i < now ? "is-done" : ""} aria-current={i === at ? "step" : undefined} disabled={i > now || !!t} onClick={() => setBack(i === now ? null : i)}>{i < now ? "✓ " : `${i + 1}. `}{s.name}</button></li>)}</ol>
+    <div className="ca-step" key={at}>
+      {at === 0 && <>
+        <p className="ca-work-note">How large should it be? {view.era === 1 ? `The Garage opens with a 1M model of intelligence ${GATE_II[1]}.` : "Larger is cleverer, and needs more memory."}</p>
+        <div className="ca-slots">{sizesFor(view.era).map((pM) => {
+          const gb = trainGB(pM), short = view.model.haveGB < gb;
+          return <button key={pM} type="button" className={`ca-btn ca-size${drawn && pM === size ? " is-selected" : ""}`} aria-pressed={drawn && pM === size} onClick={() => { setBack(null); onAction({ type: "designModel", pM, skills: SKILLS.length ? [SKILLS[0].id] : [], name: `Bench-${formatSize(pM)}` }); }}>
+            <strong>{formatSize(pM)}</strong><small>Intelligence up to {guess(pM).toFixed(1)}. Needs {formatBytes(gb)} of memory{short ? `, you have ${formatBytes(view.model.haveGB)}` : ""}. About {formatDuration(seconds(pM))}.</small>
+          </button>;
+        })}</div>
+      </>}
+      {at === 1 && <>
+        <p className="ca-work-note">It learns from text. {formatBytes(have * 1000)} of {formatBytes(need * 1000)} for {formatSize(size)}.</p>
+        {wait ?? <div className="ca-work-actions"><button type="button" className="ca-btn ca-btn-primary" disabled={missing <= 0} onClick={() => onAction({ type: "gatherData", kind: "text", source: "crawl", amountTB: missing })}>{missing > 0 ? `Gather ${formatBytes(missing * 1000)} of text` : "There is enough text"}</button></div>}
+      </>}
+      {at === 2 && (wait ?? (dirty
+        ? <CleanByHand key={dirty.uid} seed={dirty.uid} from={dirty.quality} onDone={(quality) => onAction({ type: "cleanData", uid: dirty.uid, quality })} />
+        : <p className="ca-work-note">The text is {Math.round(clean * 100)}% clean.</p>))}
+      {at === 3 && (t ? <div className="ca-loss-readout"><span>Training {formatSize(t.pM)}</span><strong>{Math.floor(t.progress * 100)}%</strong>
+        <div className="ca-loss-line" role="progressbar" aria-label="Training" aria-valuenow={Math.min(100, Math.floor(t.progress * 100))}><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, t.progress))})` }} /></div>
+        {t.loss.length > 1 && <Curve values={t.loss} name="Loss" />}
+        <small>Loss {t.loss[t.loss.length - 1]?.toFixed(2) ?? "none"}, about {formatDuration(t.leftS)} left. Stop near 100%: after that it only repeats its text.</small>
+        <button type="button" className={`ca-btn${t.progress >= 0.95 ? " ca-btn-primary" : ""}`} onClick={() => onAction({ type: "stopTraining" })}>Stop training</button>
+      </div> : <>
+        <p className="ca-work-note">{formatBytes(have * 1000)} of text, {Math.round(clean * 100)}% clean. You stop the training yourself, near 100%.</p>
         <div className="ca-work-actions">
           <button type="button" className="ca-btn ca-btn-primary" disabled={!!busy || have < need || !fitsMemory} onClick={() => onAction({ type: "startTraining", datasetUids: ready.map((d) => d.uid), computeShare: 0.5 })}>
-            {!fitsMemory ? `Needs ${formatBytes(view.model.trainGB)} of memory` : have < need ? "Gather text first" : `Train ${formatSize(size)}, about ${formatDuration(seconds(size))}`}
+            {!fitsMemory ? `Needs ${formatBytes(view.model.trainGB)} of memory` : `Train ${formatSize(size)}, about ${formatDuration(seconds(size))}`}
           </button>
+          {!fitsMemory && <p className="ca-work-note">You have {formatBytes(view.model.haveGB)}. Buy machines, build a server with a card, or pick a smaller size.</p>}
         </div>
-      </>}
-    </>}
+      </>)}
+    </div>
     {view.firstWords && <p className="ca-work-note">First words: “{view.firstWords}”</p>}
   </section>;
 }

@@ -20,7 +20,7 @@ export interface Step {
   text: (input: Input, v: View) => string;
   /** What to press: the first of these that is on the page gets the frame. */
   aim: readonly string[] | ((v: View) => readonly string[]);
-  mark?: "bench" | "desk";
+  mark?: "bench" | "desk" | "crates";
   done: (w: Watch) => boolean;
   /** Nothing to do but read. */
   read?: true;
@@ -31,14 +31,15 @@ const machines = (v: View) => v.hardware.reduce((n, h) => n + h.owned, 0);
 export const STEPS: readonly Step[] = [
   { id: "look", text: (i) => (i === "touch" ? "Look around: drag across the picture." : i === "pad" ? "Look around with the right stick." : "Look around: drag with the mouse, or swipe with two fingers. A click holds the mouse, Esc lets go."), aim: [], done: (w) => w.turned > 0.9 || w.panel !== "none" },
   { id: "walk", text: (i) => (i === "touch" ? "Walk to the bench with the stick and press Use." : i === "pad" ? "Walk to the bench with the left stick and press A." : "Walk to the bench under the arrow with WASD and press E."), aim: ["bench"], mark: "bench", done: (w) => w.panel === "work" || !!bench(w.view)?.slots.memory.some(Boolean) },
-  { id: "memory", text: () => "This old computer has no memory. The stick is yours: fit it.", aim: ["fit-memory", "tab-bench", "bench"], mark: "bench", done: (w) => !!bench(w.view)?.slots.memory.some(Boolean) },
-  { id: "case", text: () => "Close the case.", aim: ["case", "tab-bench", "bench"], mark: "bench", done: (w) => !!bench(w.view)?.closed },
-  { id: "power", text: (_, v) => (bench(v)?.closed ? "Now power it on." : "It only starts with the case closed. Close it, then power it on."), aim: (v) => [bench(v)?.closed ? "power" : "case", "tab-bench", "bench"], mark: "bench", done: (w) => w.view.servers.some((s) => s.powered) },
+  { id: "memory", text: (i) => `This old computer has no memory. ${i === "pad" ? "Pick up the stick and put it in." : "Drag the stick to where it lights up."}`, aim: ["part-memory", "tab-bench", "bench"], mark: "bench", done: (w) => !!bench(w.view)?.slots.memory.some(Boolean) },
+  { id: "case", text: () => "Press the lid to close the case.", aim: ["tab-bench", "bench"], mark: "bench", done: (w) => !!bench(w.view)?.closed },
+  { id: "power", text: (_, v) => (bench(v)?.closed ? "Now press the glowing power button on the case." : "It only starts with the lid closed. Press the lid."), aim: ["tab-bench", "bench"], mark: "bench", done: (w) => w.view.servers.some((s) => s.powered) },
   { id: "computer", text: (i) => (i === "touch" ? "It runs. Now the computer on the desk: press the screen button at the top." : i === "pad" ? "It runs. Now walk to the desk and press A at the computer." : "It runs. Now sit down at the computer on the desk, or press C."), aim: ["computer"], mark: "desk", done: (w) => w.panel === "computer" },
   { id: "predict", text: (_, v) => `A tiny model lives here. Open Model and let it guess three letters. Each pays ${v.settings.notation === "scientific" ? "$0.5" : "50 cents"}.`, aim: ["predict", "app-model", "lower", "computer"], mark: "desk", done: (w) => w.did("predict") >= 3 },
   { id: "deploy", text: () => "Deploy it. From then on it sells answers by itself.", aim: ["deploy", "app-model", "lower", "computer"], mark: "desk", done: (w) => w.view.model.model.deployed },
   { id: "serve", text: () => "Your first customer. Open Contracts and answer one by hand.", aim: ["serve", "app-jobs", "lower", "computer"], mark: "desk", done: (w) => w.did("serve") >= 1 },
-  { id: "buy", text: () => "Guess and answer until you can pay for a machine in the Shop. More machines, more answers.", aim: ["buy-machine", "app-shop", "lower", "computer"], mark: "desk", done: (w) => machines(w.view) > 0 },
+  { id: "buy", text: () => "Guess and answer until you can pay for a machine in the Shop. More machines, more answers.", aim: ["buy-machine", "app-shop", "lower", "computer"], mark: "desk", done: (w) => w.view.crates.length + machines(w.view) > 0 },
+  { id: "unpack", text: (i) => `It stands beside the desk. ${i === "touch" ? "Get up, walk to the crate and press Use." : i === "pad" ? "Get up, walk to the crate and press A." : "Get up, walk to the crate and press E."}`, aim: ["leave", "unpack"], mark: "crates", done: (w) => w.view.crates.length === 0 && machines(w.view) > 0 },
   { id: "limits", text: () => "The top line always names your tightest limit. Press it.", aim: ["limits"], done: (w) => w.panel === "limits" },
   { id: "heat", text: () => "Machines make heat. When Cooling gets tight they slow down: then buy a fan in the Shop.", aim: [], read: true, done: () => false },
 ];
@@ -85,7 +86,7 @@ export function AimFrame({ aims }: { aims: readonly string[] }) {
       let target: Element | null = null, r: DOMRect | undefined;
       for (const aim of key.split(",")) {
         const found = aim ? root.querySelector(`[data-coach="${aim}"]`) : null;
-        if (!found || found.closest("[inert]")) continue;
+        if (!found || found.closest("[inert]") || found.getAttribute("aria-pressed") === "true") continue;
         if (!shown.has(found)) { shown.add(found); found.scrollIntoView({ block: "nearest" }); }
         const at = found.getBoundingClientRect(), top = at.width ? document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) : null;
         if (top && found.contains(top)) { target = found; r = at; break; }

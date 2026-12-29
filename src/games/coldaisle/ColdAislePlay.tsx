@@ -14,12 +14,13 @@ import { createStage } from "./field3d/stage";
 import { listSlots, loadSave, migrateSave, newGameState, writeSave, type SlotInfo, type StoredSave } from "./persist/caSave";
 import { useAutosave } from "./persist/useAutosave";
 import { createSimClient } from "./sim";
-import type { Action, SimClient, SimEvent, View } from "./sim/api";
+import type { Action, ActionResult, SimClient, SimEvent, View } from "./sim/api";
 import type { EraId, ScaleId } from "./types";
-import { PARTS, PART_BY_ID, PLOTS, HARDWARE, SKILLS } from "./data";
+import { PARTS, PLOTS, HARDWARE, SKILLS } from "./data";
 import { caEarned } from "./trophies";
 import type { CaSound } from "./audio/caSound";
-import { BOOT_WORDS, REFUSED, guide, type WorkTab } from "./ui/guide";
+import type { HandSound } from "./audio/plan";
+import { BOOT_WORDS, REFUSED, crateName, guide, type WorkTab } from "./ui/guide";
 import { Computer } from "./ui/Computer";
 import type { ProgramId, Sample } from "./ui/programs";
 import { AimFrame, Coach, STEPS, TUTORIAL_OVER, aimsOf, type Input } from "./ui/Coach";
@@ -32,8 +33,9 @@ import { formatMoney } from "./ui/format";
 import { LimitsDrawer } from "./ui/Drawers";
 import { SlotPicker, TitleScreen } from "./ui/Front";
 import { Hud } from "./ui/Hud";
-import { WorkDrawer, type DrawerTab } from "./ui/WorkDrawer";
-import { PartCard, ToastRail, Tray, type ToastItem } from "./ui/primitives";
+import { WorkDrawer, WorkTabs, type DrawerTab } from "./ui/WorkDrawer";
+import { BenchDesk } from "./ui/BenchDesk";
+import { ToastRail, type ToastItem } from "./ui/primitives";
 import "./coldaisle.css";
 
 interface Props {
@@ -51,7 +53,7 @@ interface Props {
 type Screen = "title" | "slots" | "game";
 type DrawerKind = "none" | "limits" | "work" | "computer";
 /** Steps worth keeping at once; the rest is kept every 15 seconds. */
-const KEEP = new Set<Action["type"]>(["power", "deploy", "stopTraining", "startTraining", "acceptContract", "buyPlot"]);
+const KEEP = new Set<Action["type"]>(["power", "deploy", "stopTraining", "startTraining", "acceptContract", "buyPlot", "unpack"]);
 /** Metres between two footsteps. */
 /** How far a held arrow key turns, in pixels of mouse movement a millisecond: a little under half a circle a second. */
 const TURN = 1;
@@ -81,7 +83,6 @@ export function ColdAislePlay({
   const pressedAt = useRef({ x: 0, y: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
   const history = useRef<Sample[]>([]);
-  const [selectedPart, setSelectedPart] = useState<string | null>(null);
   const [record, setRecord] = useState<StoredSave | null>(null);
   const [incoming, setIncoming] = useState<{ record: StoredSave; warnings: string[] } | null>(null);
   const [latest, setLatest] = useState<SlotInfo | null | undefined>(undefined);
@@ -95,12 +96,13 @@ export function ColdAislePlay({
   const stageRef = useRef<CaWalkStage | null>(null);
   const clientRef = useRef<SimClient | null>(null);
   const recordRef = useRef<StoredSave | null>(null);
-  const draggingPart = useRef<{ uid: number; partId: string; slot: import("./types").SlotKind } | null>(null);
-  const dragTarget = useRef<PickTarget | null>(null);
   const offlineShown = useRef(false);
   const toastId = useRef(1);
   const padBusy = useRef(false);
   padBusy.current = drawer !== "none";
+  /** At the bench the pointer belongs to the hands, not to the view. */
+  const atBench = webglOk && drawer === "work" && tab === "bench", handsBusy = useRef(false);
+  handsBusy.current = atBench;
   const soundRef = useRef<CaSound | null>(null);
   const inSystemMenu = useSystemMenuOpen();
   const { status, saveNow } = useAutosave(record, screen === "game" && !inSystemMenu, 60_000);
@@ -118,7 +120,8 @@ export function ColdAislePlay({
   /** The bench and the shelves are in the room; everything else is on the computer. */
   const goTo = useCallback((where: WorkTab) => {
     if (where === "bench" || where === "machines") { setTab(where); setDrawer("work"); }
-    else { setWanted({ id: where === "terminal" ? "model" : where === "contracts" ? "jobs" : "research" }); setDrawer("computer"); }
+    else if (where === "crates") { setDrawer("none"); if (stageRef.current) stageRef.current.walkTo({ kind: "crates" }); else { setTab("machines"); setDrawer("work"); } }
+    else { setWanted({ id: where === "terminal" ? "model" : where === "contracts" ? "jobs" : where === "shop" ? "shop" : "research" }); setDrawer("computer"); }
   }, []);
 
   /** The Bench button and B: step up to the bench, whatever was open before. Pressed again at the bench, step back. */
@@ -173,29 +176,36 @@ export function ColdAislePlay({
     return saveNow(next);
   }, [saveNow]);
 
-  const doAction = useCallback((action: Action) => {
+  const doAction = useCallback((asked: Action): Promise<ActionResult> => {
     const client = clientRef.current;
-    if (!client) return;
-    void client.send(action).then((result) => {
+    if (!client) return Promise.resolve({ ok: false, reason: "invalid" });
+    // What is bought comes in a crate and is unpacked by hand.
+    const action: Action = asked.type === "buyHardware" || asked.type === "buildPower" || asked.type === "buildCooling" ? { ...asked, deliver: true } : asked;
+    return client.send(action).then((result) => {
       if (!result.ok) {
         // The boot itself says what is wrong.
-        if (action.type === "power") return;
-        pushToast(REFUSED[result.reason] ?? "That does not work yet.", "hot");
-        return;
+        if (action.type !== "power") pushToast(REFUSED[result.reason] ?? "That does not work yet.", "hot");
+        return result;
       }
       did.current[action.type] = (did.current[action.type] ?? 0) + 1;
       if (action.type === "serve") flyToCash(rootRef.current, "$", pressedAt.current);
       if (KEEP.has(action.type)) void persistCurrent();
+      return result;
     });
   }, [persistCurrent, pushToast]);
 
   const handlePlotExpand = useCallback((plotId: string) => {
-    doAction({ type: "buyPlot", plotId });
+    void doAction({ type: "buyPlot", plotId });
   }, [doAction]);
 
+  const cratesRef = useRef(view.crates);
+  cratesRef.current = view.crates;
   const handlePick = useCallback(
     (target: PickTarget) => {
-      if (target.kind === "secret" && target.secret === "basement") {
+      if (target.kind === "crates") {
+        const crate = cratesRef.current[0];
+        if (crate) void doAction({ type: "unpack", uid: crate.uid });
+      } else if (target.kind === "secret" && target.secret === "basement") {
         setTab("machines");
         setDrawer("work");
       } else if ("serverUid" in target) {
@@ -211,7 +221,7 @@ export function ColdAislePlay({
         pushToast("Checklist note: seat CPU, paste die, mind heat.", "paper");
       }
     },
-    [handlePlotExpand, pushToast],
+    [handlePlotExpand, doAction, pushToast],
   );
 
   const handleUse = useCallback(() => {
@@ -302,6 +312,7 @@ export function ColdAislePlay({
           stageRef.current?.event(event);
           soundRef.current?.event(event);
           if (event.type === "predicted") flyToCash(rootRef.current, event.letter, pressedAt.current);
+          else if (event.type === "unpacked") pushToast(`${crateName({ uid: 0, ...event })}: unpacked and running.`, "cold");
           else if (event.type === "boot" && event.code === "ok") pushMoment("It boots", "The fans turn and it joins the others.", "cold");
           else if (event.type === "boot") pushToast(`It does not start. ${BOOT_WORDS[event.code] ?? "Something is wrong"}.`, "hot");
           else if (event.type === "trainingDone") pushToast("Training complete. Check the model at the terminal.", "cold");
@@ -403,7 +414,7 @@ export function ColdAislePlay({
       } catch { refused(); }
     };
     const onDown = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest("button, aside, nav, header")) return;
+      if (handsBusy.current || (e.target as HTMLElement).closest("button, aside, nav, header")) return;
       const stage = stageRef.current;
       if (!stage) return;
       try { host.setPointerCapture(e.pointerId); } catch { /* the drag still works inside the picture */ }
@@ -477,23 +488,6 @@ export function ColdAislePlay({
       if (!e.ctrlKey && dx) stage.orbit(-dx * 0.5, 0);
     };
     const onContext = (e: MouseEvent) => e.preventDefault();
-    const onDragOver = (e: DragEvent) => {
-      if (!draggingPart.current) return;
-      e.preventDefault();
-      const rect = host.getBoundingClientRect();
-      dragTarget.current = stageRef.current?.hold(draggingPart.current, e.clientX - rect.left, e.clientY - rect.top) ?? null;
-    };
-    const onDrop = (e: DragEvent) => {
-      const item = draggingPart.current;
-      if (!item) return;
-      e.preventDefault();
-      const rect = host.getBoundingClientRect();
-      const target = stageRef.current?.hold(item, e.clientX - rect.left, e.clientY - rect.top) ?? dragTarget.current;
-      stageRef.current?.drop(target?.kind === "slot" ? "fit" : "back");
-      if (target?.kind === "slot") doAction({ type: "fitPart", serverUid: target.serverUid, partUid: item.uid, index: target.index });
-      draggingPart.current = null;
-      dragTarget.current = null;
-    };
     const onLockChange = () => { if (document.pointerLockElement !== host) stageRef.current?.release(); };
     const onPadDisconnect = () => stageRef.current?.release();
     host.addEventListener("pointerdown", onDown);
@@ -502,8 +496,6 @@ export function ColdAislePlay({
     host.addEventListener("pointercancel", onUp);
     host.addEventListener("wheel", onWheel, { passive: false });
     host.addEventListener("contextmenu", onContext);
-    host.addEventListener("dragover", onDragOver);
-    host.addEventListener("drop", onDrop);
     document.addEventListener("mousemove", onHeld);
     document.addEventListener("pointerlockchange", onLockChange);
     window.addEventListener("gamepaddisconnected", onPadDisconnect);
@@ -514,15 +506,13 @@ export function ColdAislePlay({
       host.removeEventListener("pointercancel", onUp);
       host.removeEventListener("wheel", onWheel);
       host.removeEventListener("contextmenu", onContext);
-      host.removeEventListener("dragover", onDragOver);
-      host.removeEventListener("drop", onDrop);
       document.removeEventListener("mousemove", onHeld);
       document.removeEventListener("pointerlockchange", onLockChange);
       window.removeEventListener("gamepaddisconnected", onPadDisconnect);
       if (document.pointerLockElement === host) document.exitPointerLock();
       stageRef.current?.release();
     };
-  }, [webglOk, screen, handlePick, doAction]);
+  }, [webglOk, screen, handlePick]);
 
   // Keyboard and pad feed the same stride, look and use actions.
   useEffect(() => {
@@ -667,23 +657,29 @@ export function ColdAislePlay({
   }, []);
 
   const continueLatest = async () => {
-    if (latest) {
-      const loaded = await loadSave(latest.slot);
+    // Pressed before the slots were read: read them now. A new game never goes over a room that is there.
+    const slots = await listSlots(), newest = slots.filter((x): x is SlotInfo => !!x && !x.corrupt).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (newest) {
+      const loaded = await loadSave(newest.slot);
       if (loaded.status === "ok") {
         enterGame(loaded.record, loaded.notes);
         return;
       }
     }
+    const free = slots.findIndex((x) => !x) + 1;
+    if (!free) { setScreen("slots"); return; }
     const fresh: StoredSave = {
       saveVersion: 1,
-      slot: 1,
+      slot: free,
       updatedAt: Date.now(),
-      label: "Room 1",
+      label: `Room ${free}`,
       state: newGameState(104729, "Bench-1"),
     };
     enterGame(fresh);
   };
 
+  const hand = useCallback((name: HandSound) => soundRef.current?.hand(name), []);
+  const closeDrawer = useCallback(() => setDrawer("none"), []);
   const inPanel = drawer === "work" || drawer === "computer" || (drawer === "limits" && !!lesson);
   const helper = lesson
     ? <Coach step={step} input={input} inside={inPanel} onNext={goStep} onSkip={() => doAction({ type: "settings", settings: { tutorial: TUTORIAL_OVER } })}
@@ -738,7 +734,7 @@ export function ColdAislePlay({
           <MomentPlate list={moments} onDone={dropMoment} />
 
           {webglOk && drawer === "none" && <div className={`ca-reach-prompt${reach ? "" : " is-idle"}`} role="status" aria-live="polite">
-            {reach ? <><strong>{"serverUid" in reach.target ? "Bench" : reach.target.kind === "model" || (reach.target.kind === "secret" && reach.target.secret === "oldLaptop") ? "Terminal" : reach.target.kind === "plot" ? "Open plot" : reach.target.kind === "secret" && reach.target.secret === "basement" ? "Power and cooling" : "Look"}</strong><span> E or pad A to use</span></> : <span>WASD to walk · Click, drag or swipe to look · E to use · Tab for overview · C for the computer</span>}
+            {reach ? <><strong>{"serverUid" in reach.target ? "Bench" : reach.target.kind === "model" || (reach.target.kind === "secret" && reach.target.secret === "oldLaptop") ? "Terminal" : reach.target.kind === "crates" ? `Unpack: ${view.crates[0] ? crateName(view.crates[0]) : "crate"}` : reach.target.kind === "plot" ? "Open plot" : reach.target.kind === "secret" && reach.target.secret === "basement" ? "Power and cooling" : "Look"}</strong><span> E or pad A to use</span></> : <span>WASD to walk · Click, drag or swipe to look · E to use · Tab for overview · C for the computer</span>}
           </div>}
 
           {webglOk && drawer === "none" && <div className="ca-touch-controls" aria-label="Touch controls">
@@ -765,8 +761,19 @@ export function ColdAislePlay({
           <ToastRail items={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
           <LimitsDrawer open={drawer === "limits"} view={view} helper={lesson ? helper : null} onClose={() => setDrawer("none")} />
+          {atBench && <BenchDesk
+            view={view}
+            host={hostRef}
+            stage={stageRef}
+            helper={lesson ? helper : null}
+            tabs={<WorkTabs tab={tab} onTab={setTab} onComputer={() => setDrawer("computer")} />}
+            onAction={doAction}
+            onSay={pushToast}
+            onHand={hand}
+            onClose={closeDrawer}
+          />}
           <WorkDrawer
-            open={drawer === "work"}
+            open={drawer === "work" && !atBench}
             view={view}
             tab={tab}
             helper={helper}
@@ -786,42 +793,6 @@ export function ColdAislePlay({
             onClose={() => setDrawer("none")}
             onAction={doAction}
           />
-
-          {view.inventory.length > 0 && drawer === "none" && !lesson && <Tray ariaLabel="Parts you own">
-            {view.inventory.map((item) => {
-              const def = PART_BY_ID.get(item.partId);
-              if (!def) return null;
-              return <PartCard
-                key={item.uid}
-                name={def.name}
-                brand={def.brand}
-                slot={def.slot}
-                stat={def.flavour}
-                price="Owned"
-                active={selectedPart === String(item.uid)}
-                reason="Press to fit into the open case."
-                draggable
-                onDragStart={(event) => {
-                  draggingPart.current = { uid: item.uid, partId: item.partId, slot: def.slot };
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("text/plain", def.name);
-                  const rect = hostRef.current?.getBoundingClientRect();
-                  if (rect) dragTarget.current = stageRef.current?.hold(draggingPart.current, event.clientX - rect.left, event.clientY - rect.top) ?? null;
-                }}
-                onDragEnd={() => {
-                  if (draggingPart.current) stageRef.current?.drop("back");
-                  draggingPart.current = null;
-                  dragTarget.current = null;
-                }}
-                onClick={() => {
-                  setSelectedPart(String(item.uid));
-                  setTab("bench");
-                  setDrawer("work");
-                  if (view.bench) doAction({ type: "fitPart", serverUid: view.bench.server.uid, partUid: item.uid });
-                }}
-              />;
-            })}
-          </Tray>}
         </>
       )}
     </div>

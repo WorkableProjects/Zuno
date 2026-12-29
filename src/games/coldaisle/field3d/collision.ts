@@ -450,6 +450,8 @@ export class WalkController {
   private path: Vec2[] = [];
   /** Faces where it walks, until the player looks somewhere else. */
   private steers = true;
+  /** What to look at once the walk is over. */
+  private face: { x: number; y: number; z: number } | null = null;
   private lookSensitivity = 0.0024;
   private invertY = false;
 
@@ -482,11 +484,12 @@ export class WalkController {
     this.strideRun = run;
     if (Math.abs(this.strideRight) > 0.05 || Math.abs(this.strideForward) > 0.05) {
       this.path.length = 0;
+      this.face = null;
     }
   }
 
   look(dx: number, dy: number): void {
-    if (dx || dy) this.steers = false;
+    if (dx || dy) { this.steers = false; this.face = null; }
     this.state.yaw -= dx * this.lookSensitivity;
     const sign = this.invertY ? 1 : -1;
     this.state.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, this.state.pitch + dy * this.lookSensitivity * sign));
@@ -497,8 +500,9 @@ export class WalkController {
     this.state.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, pitch));
   }
 
-  setPath(waypoints: Vec2[]): void {
+  setPath(waypoints: Vec2[], face: { x: number; y: number; z: number } | null = null): void {
     this.path = waypoints.slice();
+    this.face = face;
     this.steers = true;
   }
 
@@ -566,6 +570,16 @@ export class WalkController {
         const diff = wrapAngle(desiredYaw - this.state.yaw);
         if (this.steers) this.state.yaw += diff * Math.min(1, safeDt * 6.5);
       }
+    }
+
+    else if (this.face && this.steers) {
+      // There: turn to what it was about, down to the floor if that is where it stands.
+      const dx = this.face.x - this.state.x, dz = this.face.z - this.state.z, turn = wrapAngle(Math.atan2(-dx, -dz) - this.state.yaw);
+      const tilt = Math.max(MIN_PITCH, Math.min(MAX_PITCH, Math.atan2(this.face.y - EYE_HEIGHT, Math.hypot(dx, dz)))) - this.state.pitch;
+      const k = reducedMotion ? 1 : Math.min(1, safeDt * 7);
+      this.state.yaw += turn * k;
+      this.state.pitch += tilt * k;
+      if (Math.abs(turn) + Math.abs(tilt) < 0.01) this.face = null;
     }
 
     // ~0.12 s to speed and to stop (tau = ACCEL_TIME / 3 reaches ~95% in ACCEL_TIME).

@@ -669,6 +669,15 @@ export interface SaveSettings {
   tutorial?: number;
 }
 
+/** Something that was delivered and still has to be unpacked by hand. It does nothing until then. */
+export interface CrateState {
+  uid: number;
+  what: "hardware" | "power" | "cooling";
+  /** A HardwareId, PowerKind or CoolingKind. */
+  id: string;
+  count: number;
+}
+
 export interface GameState {
   version: 1;
   seed: number;
@@ -697,6 +706,8 @@ export interface GameState {
   fleet: FleetGroup[];
   /** Bulk hardware owned in this run. */
   hardware: Partial<Record<HardwareId, number>>;
+  /** Delivered, not unpacked. Missing in older saves. */
+  crates?: CrateState[];
 
   plots: PlotId[];
   campuses: CampusState[];

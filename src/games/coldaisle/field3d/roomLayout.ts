@@ -32,6 +32,19 @@ export const BOX_STACK_POS = { x: -3.55, z: 2.35, w: 0.72, d: 0.72, h: 0.88 } as
 export const BREAKER_POS = { x: 4.18, z: -0.95, y: 1.52 } as const;
 export const THERM_POS = { x: 4.18, z: -1.95, y: 1.52 } as const;
 
+/** Where deliveries are put down: beside the desk, seen when you stand up. */
+export const CRATE_POS = { x: 3.3, z: -1.2, w: 0.62, d: 0.5 } as const;
+
+/**
+ * How far back to stand at the bench, and how high to look, so that the case and its open lid lie between `top` and `bottom` of a picture
+ * of this size (pixels). `tan` is that of half the angle of view.
+ */
+export function benchFrame(width: number, height: number, tan: number, top: number, bottom: number): { back: number; look: number } {
+  const free = Math.max(80, bottom - top), back = Math.max((0.86 * height) / (free * 2 * tan), 0.8 / (2 * tan * (width / height)));
+  return { back, look: 0.2 + (((top + bottom) / 2 - height / 2) / height) * 2 * back * tan };
+}
+const BENCH_BACK = 1.9;
+
 export const SPAWN_POSE = {
   x: 1.25,
   z: 2.25,
@@ -202,20 +215,32 @@ export function stationPoseFor(target: PickTarget): StationPose {
     case "powerButton":
     case "slot":
     case "cable": {
-      // Frames the open bench machine so it fills the picture comfortably from slightly above.
+      // Frames the open machine in the upper part of the picture: the parts lie on the lower edge.
       const hx = BENCH_POS.x + HERO_LOCAL.x;
       const hz = BENCH_POS.z + HERO_LOCAL.z;
       return {
         camX: hx + 0.04,
-        camY: BENCH_POS.h + 0.42,
-        camZ: hz + 1.06,
+        camY: BENCH_POS.h + 0.56,
+        camZ: hz + BENCH_BACK,
         lookX: hx,
-        lookY: BENCH_POS.h + 0.30,
+        lookY: BENCH_POS.h + 0.17,
         lookZ: hz - 0.02,
         walkGoalX: hx,
         walkGoalZ: BENCH_POS.z + 1.18,
       };
     }
+    case "crates":
+      return {
+        camX: CRATE_POS.x - 0.5,
+        camY: 1.6,
+        camZ: CRATE_POS.z + 1.2,
+        lookX: CRATE_POS.x,
+        lookY: 0.35,
+        lookZ: CRATE_POS.z,
+        // From the aisle in front of the desk: the floor on the other side fills up with machines.
+        walkGoalX: CRATE_POS.x - 1.15,
+        walkGoalZ: CRATE_POS.z - 0.12,
+      };
     case "model":
       return {
         camX: MODEL_POS.x + 0.28,

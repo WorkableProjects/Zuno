@@ -74,7 +74,7 @@ export function Computer({ open, wanted, helper, glass, onClose, ...page }: Omit
           onMoved={(x, y) => setWins((list) => list.map((o) => (o.id === w.id ? { ...o, x, y } : o)))} />; })}
       </div>
       <footer className="ca-os-bar">
-        <button type="button" className="ca-os-off" onClick={onClose} aria-label="Leave the computer"><Power size={17} strokeWidth={2.2} aria-hidden="true" /><span>Leave</span></button>
+        <button type="button" className="ca-os-off" data-coach="leave" onClick={onClose} aria-label="Leave the computer"><Power size={17} strokeWidth={2.2} aria-hidden="true" /><span>Leave</span></button>
         <div className="ca-os-tasks">{PROGRAMS.filter((p) => wins.some((w) => w.id === p.id)).map((p) => { const Icon = p.icon; return <button key={p.id} type="button" data-task={p.id} aria-pressed={p.id === front} onClick={() => (p.id === front ? lower(p.id) : show(p.id))}><Icon size={16} strokeWidth={2} aria-hidden="true" /><span>{p.name}</span></button>; })}</div>
         <span className="ca-os-fact">{formatMoney(view.money, view.settings.notation)}</span>
         <time className="ca-os-clock">{new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>

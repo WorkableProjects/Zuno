@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import type { PickTarget } from "./api";
+import type { BenchHit, BenchSpot, Held, PickTarget } from "./api";
 import type { StageTextures } from "./textures";
 import type { BootCode, CableRunId, PartId, ServerState, SlotKind } from "../types";
 
@@ -21,7 +21,7 @@ export interface BenchMachine {
   update: (dt: number, elapsed: number, reduced: boolean, heatShare: number) => void;
   /** Shows a dragged part over the bench, pulled toward matching slot guides. Returns snap target. */
   hold: (
-    part: { uid: number; partId: PartId; slot: SlotKind },
+    part: { uid: number; partId: PartId; slot: Held },
     x: number,
     y: number,
     width: number,
@@ -30,6 +30,13 @@ export interface BenchMachine {
   ) => PickTarget | null;
   /** Ends a hold: "fit" waits for notifyFitted/notifyRefused; "back" returns immediately. */
   drop: (how: "fit" | "back") => void;
+  touch: (x: number, y: number, width: number, height: number, camera: THREE.Camera) => BenchHit | null;
+  need: (spot: BenchSpot | null) => void;
+  spot: (spot: BenchSpot, run: CableRunId | undefined, width: number, height: number, camera: THREE.Camera) => { x: number; y: number } | null;
+  pull: (run: CableRunId, x: number, y: number, width: number, height: number, camera: THREE.Camera) => boolean;
+  letGo: (run: CableRunId, plugged: boolean) => void;
+  dab: (x: number, y: number, width: number, height: number, camera: THREE.Camera, start: boolean) => number;
+  dabNext: () => number;
   /** Called on SimEvent partFitted -> short spring seat down into slot. */
   notifyFitted: (slot: SlotKind, index: number) => void;
   /** Called on SimEvent refused -> pushes held part back out cleanly. */
@@ -42,7 +49,7 @@ export interface BenchMachine {
 }
 
 interface SlotAnchor {
-  slot: SlotKind;
+  slot: Held;
   index: number;
   local: THREE.Vector3;
   guide: THREE.Mesh;
@@ -135,16 +142,6 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       roughness: 0.35,
     }),
   );
-  const matGhost = trackM(
-    new THREE.MeshStandardMaterial({
-      color: "#B8743A",
-      roughness: 0.35,
-      metalness: 0.4,
-      transparent: true,
-      opacity: 0.88,
-    }),
-  );
-
   // Soft contact shadow directly under the chassis
   const shadowGeo = trackG(new THREE.PlaneGeometry(CASE_W + 0.14, CASE_D + 0.14));
   const shadowMat = trackM(new THREE.MeshBasicMaterial({ color: "#15222B", transparent: true, opacity: 0.18, depthWrite: false }));
@@ -175,26 +172,29 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   chassisGroup.position.set(0, 0.022, 0);
   const wallT = 0.018;
 
+  // Everything that is the case itself, so that it can be carried and is not there before it is fitted.
+  const shell = new THREE.Group();
+  chassisGroup.add(shell);
   const basePlate = new THREE.Mesh(trackG(new RoundedBoxGeometry(CASE_W, wallT, CASE_D, 2, 0.006)), matEnamel);
   basePlate.position.set(0, wallT / 2, 0);
   basePlate.castShadow = true;
   basePlate.receiveShadow = true;
   pickable(basePlate, { kind: "server", serverUid });
-  chassisGroup.add(basePlate);
+  shell.add(basePlate);
 
   const backPlate = new THREE.Mesh(trackG(new RoundedBoxGeometry(CASE_W, CASE_H, wallT, 2, 0.006)), matTray);
   backPlate.position.set(0, CASE_H / 2, -CASE_D / 2 + wallT / 2);
   backPlate.castShadow = true;
   backPlate.receiveShadow = true;
   pickable(backPlate, { kind: "slot", serverUid, slot: "chassis", index: 0 });
-  chassisGroup.add(backPlate);
+  shell.add(backPlate);
 
   const leftWall = new THREE.Mesh(trackG(new RoundedBoxGeometry(wallT, CASE_H, CASE_D, 2, 0.006)), matEnamel);
   leftWall.position.set(-CASE_W / 2 + wallT / 2, CASE_H / 2, 0);
   leftWall.castShadow = true;
   leftWall.receiveShadow = true;
   pickable(leftWall, { kind: "server", serverUid });
-  chassisGroup.add(leftWall);
+  shell.add(leftWall);
 
   // Right wall houses the louvered front vent, hand-written label, and power button
   const rightWall = new THREE.Mesh(trackG(new RoundedBoxGeometry(wallT, CASE_H, CASE_D, 2, 0.006)), matEnamel);
@@ -202,13 +202,13 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   rightWall.castShadow = true;
   rightWall.receiveShadow = true;
   pickable(rightWall, { kind: "server", serverUid });
-  chassisGroup.add(rightWall);
+  shell.add(rightWall);
 
   const topPlate = new THREE.Mesh(trackG(new RoundedBoxGeometry(CASE_W, wallT, CASE_D, 2, 0.006)), matEnamel);
   topPlate.position.set(0, CASE_H - wallT / 2, 0);
   topPlate.castShadow = true;
   topPlate.receiveShadow = true;
-  chassisGroup.add(topPlate);
+  shell.add(topPlate);
 
   // Hero copper handle on top
   const handleCurve = new THREE.CatmullRomCurve3([
@@ -221,39 +221,39 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   const handle = new THREE.Mesh(trackG(new THREE.TubeGeometry(handleCurve, 18, 0.014, 10, false)), matCopper);
   handle.castShadow = true;
   pickable(handle, { kind: "server", serverUid });
-  chassisGroup.add(handle);
+  shell.add(handle);
   for (const fx of [-0.15, 0.15]) {
     const fl = new THREE.Mesh(trackG(new THREE.CylinderGeometry(0.028, 0.032, 0.016, 12)), matCopper);
     fl.position.set(fx, CASE_H + 0.006, 0);
-    chassisGroup.add(fl);
+    shell.add(fl);
   }
 
   // Hand-written masking-tape label on front-right fascia (visible in both walk & bench!)
   const labelPlate = new THREE.Mesh(trackG(new THREE.PlaneGeometry(0.24, 0.075)), matLabel);
   labelPlate.position.set(CASE_W / 2 - 0.14, CASE_H - 0.055, CASE_D / 2 + 0.004);
   pickable(labelPlate, { kind: "server", serverUid });
-  chassisGroup.add(labelPlate);
+  shell.add(labelPlate);
 
   // Top fascia vent strip on right side
   const ventMesh = new THREE.Mesh(trackG(new THREE.PlaneGeometry(0.24, 0.24)), matVent);
   ventMesh.rotation.y = Math.PI / 2;
   ventMesh.position.set(CASE_W / 2 + 0.002, 0.24, 0);
-  chassisGroup.add(ventMesh);
+  shell.add(ventMesh);
 
   // Power button + POST LED + thermal strip on front-top bezel
   const pwrBtn = new THREE.Mesh(trackG(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 16)), matOkLed);
   pwrBtn.rotation.x = Math.PI / 2;
   pwrBtn.position.set(-CASE_W / 2 + 0.07, CASE_H - 0.05, CASE_D / 2 + 0.005);
   pickable(pwrBtn, { kind: "powerButton", serverUid });
-  chassisGroup.add(pwrBtn);
+  shell.add(pwrBtn);
 
   const faultLamp = new THREE.Mesh(trackG(new THREE.SphereGeometry(0.014, 10, 10)), matFaultLed);
   faultLamp.position.set(-CASE_W / 2 + 0.125, CASE_H - 0.05, CASE_D / 2 + 0.006);
-  chassisGroup.add(faultLamp);
+  shell.add(faultLamp);
 
   const heatStrip = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.11, 0.012, 0.012)), matHeatStrip);
   heatStrip.position.set(-0.015, CASE_H - 0.05, CASE_D / 2 + 0.006);
-  chassisGroup.add(heatStrip);
+  shell.add(heatStrip);
 
   // Copper thumbscrews around front perimeter (1 InstancedMesh = 1 draw call)
   const screwGeo = trackG(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 8));
@@ -271,7 +271,7 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
     screws.setMatrixAt(i, screwDummy.matrix);
   });
   screws.instanceMatrix.needsUpdate = true;
-  chassisGroup.add(screws);
+  shell.add(screws);
 
   // Hinged side/front cover fits cleanly BELOW the top bezel fascia so it never slices the RIG 01 label!
   const coverPivot = new THREE.Group();
@@ -423,7 +423,7 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   cageRight.position.set(0.298, 0.265, -0.02);
   const cageBack = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.16, 0.24, 0.012)), matSteel);
   cageBack.position.set(0.225, 0.265, -0.13);
-  chassisGroup.add(cageLeft, cageRight, cageBack);
+  shell.add(cageLeft, cageRight, cageBack);
 
   const driveSlots: THREE.Group[] = [];
   for (let i = 0; i < 2; i++) {
@@ -459,7 +459,7 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   const cableSpecs: Record<CableRunId, { pts: [number, number, number][]; color: string; r: number }> = {
     boardPower: {
       pts: [[0.10, 0.09, 0.03], [0.13, 0.21, 0.07], [0.09, 0.30, -0.08]],
-      color: "#222A30",
+      color: "#F5F2EA",
       r: 0.011,
     },
     cpuPower: {
@@ -469,27 +469,27 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
     },
     acceleratorPower: {
       pts: [[0.10, 0.09, 0.06], [0.08, 0.17, 0.11], [-0.04, 0.21, 0.08]],
-      color: "#38444D",
+      color: "#1F7A4D",
       r: 0.009,
     },
     drivePower: {
-      pts: [[0.19, 0.15, 0.06], [0.24, 0.24, 0.12], [0.23, 0.34, 0.09]],
-      color: "#B8743A",
+      pts: [[0.19, 0.15, 0.06], [0.27, 0.24, 0.13], [0.258, 0.34, 0.10]],
+      color: "#D9A441",
       r: 0.007,
     },
     driveData: {
-      pts: [[0.09, 0.24, -0.14], [0.16, 0.28, 0.04], [0.21, 0.34, 0.08]],
+      pts: [[0.09, 0.24, -0.14], [0.16, 0.28, 0.06], [0.192, 0.34, 0.10]],
       color: "#2F7FD1",
       r: 0.006,
     },
     frontPanel: {
       pts: [[0.06, 0.06, -0.14], [-0.26, 0.05, -0.10], [-0.29, 0.22, 0.04], [-0.265, 0.49, 0.18]],
-      color: "#4F5D68",
+      color: "#8E99A0",
       r: 0.005,
     },
     network: {
-      pts: [[-0.24, 0.28, -0.10], [-0.30, 0.20, -0.14], [-0.32, 0.14, -0.20]],
-      color: "#2F7FD1",
+      pts: [[-0.30, 0.10, -0.12], [-0.30, 0.20, -0.02], [-0.225, 0.275, -0.03]],
+      color: "#8FC3E8",
       r: 0.006,
     },
   };
@@ -503,9 +503,9 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
     chassisGroup.add(mesh);
 
     const plugs: THREE.Mesh[] = [];
-    const endA = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.022, 0.022, 0.026)), matDark);
+    const endA = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.022, 0.022, 0.026)), mat);
     endA.position.set(...spec.pts[0]);
-    const endB = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.022, 0.022, 0.026)), matDark);
+    const endB = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.022, 0.022, 0.026)), mat);
     endB.position.set(...spec.pts[2]);
     pickable(endA, { kind: "cable", serverUid, run });
     pickable(endB, { kind: "cable", serverUid, run });
@@ -517,7 +517,7 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
 
   // ── Slot Guide Anchors (highlighted during BenchControls.hold) ──
   const anchors: SlotAnchor[] = [];
-  const addAnchor = (slot: SlotKind, index: number, x: number, y: number, z: number, w: number, h: number) => {
+  const addAnchor = (slot: Held, index: number, x: number, y: number, z: number, w: number, h: number) => {
     const g = new THREE.Mesh(trackG(new THREE.PlaneGeometry(w, h)), matGuide.clone());
     trackM(g.material as THREE.Material);
     g.position.set(x, y, z);
@@ -538,18 +538,136 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   addAnchor("network", 0, -0.17, 0.275, -CASE_D / 2 + wallT + 0.12, 0.15, 0.045);
   addAnchor("cable", 0, 0.12, 0.22, 0.08, 0.22, 0.26);
 
-  // ── Held Part Ghost Mesh (for BenchControls.hold/drop) ──
-  const heldMesh = new THREE.Mesh(trackG(new RoundedBoxGeometry(0.12, 0.12, 0.06, 2, 0.008)), matGhost);
+  addAnchor("usb", 0, -0.098, CASE_H - 0.05, CASE_D / 2 + 0.012, 0.05, 0.034);
+
+  // ── What is in the hand: the part itself, built once for each kind ──
+  const heldMesh = new THREE.Group();
   heldMesh.visible = false;
-  heldMesh.castShadow = true;
   chassisGroup.add(heldMesh);
+  const usbPort = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.026, 0.012, 0.006)), matDark);
+  usbPort.position.set(-0.098, CASE_H - 0.05, CASE_D / 2 + 0.004);
+  shell.add(usbPort);
+  const heldModels = new Map<Held, THREE.Object3D>();
+  const modelOf = (slot: Held): THREE.Object3D => {
+    const known = heldModels.get(slot);
+    if (known) return known;
+    let made: THREE.Object3D;
+    if (slot === "usb") {
+      made = new THREE.Group();
+      const body = new THREE.Mesh(trackG(new RoundedBoxGeometry(0.034, 0.018, 0.07, 2, 0.004)), matCopper);
+      body.position.z = 0.045;
+      const plug = new THREE.Mesh(trackG(new THREE.BoxGeometry(0.022, 0.009, 0.026)), matAlum);
+      made.add(body, plug);
+    } else if (slot === "cable") {
+      made = new THREE.Group();
+      ALL_RUNS.slice(0, 5).forEach((run, i) => {
+        const loop = new THREE.Mesh(trackG(new THREE.TorusGeometry(0.062 + i * 0.006, 0.006, 6, 20)), cableMeshes.get(run)!.mat);
+        loop.position.z = i * 0.008;
+        made.add(loop);
+      });
+    } else {
+      const source = { chassis: shell, board: boardGroup, processor: cpuGroup, cooler: coolerGroup, psu: psuGroup, network: nicGroup, memory: memSlots[0], accelerator: gpuSlots[0], drive: driveSlots[0] }[slot];
+      made = source.clone(true);
+      made.position.set(0, 0, 0);
+      made.visible = true;
+      if (slot === "processor") made.children[2].visible = false;
+      if (slot === "chassis") { made.scale.setScalar(0.62); made.position.y = -CASE_H * 0.31; }
+    }
+    heldModels.set(slot, made);
+    return made;
+  };
+
+  // ── Loose ends: a plug on the bench for every cable that is not in, a cord to it, and a ring at the socket ──
+  const CORD = 9;
+  const plugGeo = trackG(new RoundedBoxGeometry(0.036, 0.03, 0.036, 2, 0.005));
+  const ringGeo = trackG(new THREE.TorusGeometry(0.022, 0.0045, 8, 20));
+  const cordGeo = trackG(new THREE.CylinderGeometry(0.0055, 0.0055, 1, 6));
+  const cords = new THREE.InstancedMesh(cordGeo, trackM(new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.1 })), ALL_RUNS.length * CORD);
+  cords.frustumCulled = false;
+  chassisGroup.add(cords);
+  const loose = ALL_RUNS.map((run, i) => {
+    const spec = cableSpecs[run], mat = cableMeshes.get(run)!.mat;
+    const plug = new THREE.Mesh(plugGeo, mat), rest = new THREE.Vector3(-0.27 + i * 0.09, 0.05, CASE_D / 2 + 0.09 + (i % 2) * 0.035);
+    plug.position.copy(rest);
+    plug.castShadow = true;
+    const ringMat = trackM(new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.35, depthTest: false }));
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    const socket = new THREE.Vector3(...spec.pts[2]);
+    ring.position.copy(socket);
+    ring.renderOrder = 3;
+    chassisGroup.add(plug, ring);
+    const color = new THREE.Color(spec.color);
+    for (let k = 0; k < CORD; k++) cords.setColorAt(i * CORD + k, color);
+    return { run, plug, ring, ringMat, rest, socket, from: new THREE.Vector3(...spec.pts[0]), goal: rest.clone(), out: false, held: false };
+  });
+  const cordMid = new THREE.Vector3(), cordA = new THREE.Vector3(), cordB = new THREE.Vector3(), cordUp = new THREE.Vector3(0, 1, 0);
+  const cordDummy = new THREE.Object3D();
+  let cordsDirty = true;
+  const drawCords = () => {
+    loose.forEach((l, i) => {
+      for (let k = 0; k < CORD; k++) {
+        if (!l.out) cordDummy.scale.setScalar(0);
+        else {
+          // A cord hangs through between its two ends.
+          cordMid.addVectors(l.from, l.plug.position).multiplyScalar(0.5);
+          cordMid.y = Math.max(0.02, Math.min(l.from.y, l.plug.position.y) - 0.05);
+          const at = (u: number, out: THREE.Vector3) => out.set(
+            (1 - u) * (1 - u) * l.from.x + 2 * u * (1 - u) * cordMid.x + u * u * l.plug.position.x,
+            (1 - u) * (1 - u) * l.from.y + 2 * u * (1 - u) * cordMid.y + u * u * l.plug.position.y,
+            (1 - u) * (1 - u) * l.from.z + 2 * u * (1 - u) * cordMid.z + u * u * l.plug.position.z);
+          at(k / CORD, cordA); at((k + 1) / CORD, cordB);
+          cordDummy.position.addVectors(cordA, cordB).multiplyScalar(0.5);
+          cordB.sub(cordA);
+          const long = cordB.length();
+          cordDummy.quaternion.setFromUnitVectors(cordUp, cordB.normalize());
+          cordDummy.scale.set(1, long * 1.08, 1);
+        }
+        cordDummy.updateMatrix();
+        cords.setMatrixAt(i * CORD + k, cordDummy.matrix);
+      }
+    });
+    cords.instanceMatrix.needsUpdate = true;
+  };
+
+  // ── Paste as it is spread: one dab for each cell of the lid ──
+  const DABS = 5, LID = 0.056;
+  const dabs = new THREE.InstancedMesh(trackG(new THREE.SphereGeometry(0.0095, 8, 6)), matPaste, DABS * DABS);
+  dabs.position.copy(cpuGroup.position);
+  dabs.frustumCulled = false;
+  chassisGroup.add(dabs);
+  const covered = new Set<number>();
+  let rubX = 0, rubY = 0;
+  const drawDabs = () => {
+    for (let i = 0; i < DABS * DABS; i++) {
+      cordDummy.quaternion.identity();
+      cordDummy.position.set(((i % DABS) + 0.5 - DABS / 2) * (LID / DABS), (Math.floor(i / DABS) + 0.5 - DABS / 2) * (LID / DABS), 0.0145);
+      if (covered.has(i)) cordDummy.scale.set(1, 1, 0.22); else cordDummy.scale.setScalar(0);
+      cordDummy.updateMatrix();
+      dabs.setMatrixAt(i, cordDummy.matrix);
+    }
+    dabs.instanceMatrix.needsUpdate = true;
+  };
+  drawDabs();
+
+  // Rings and a frame for what is not a slot.
+  const spotMat = trackM(new THREE.MeshBasicMaterial({ color: "#E0852F", transparent: true, opacity: 0, depthTest: false }));
+  const buttonRing = new THREE.Mesh(trackG(new THREE.TorusGeometry(0.036, 0.0055, 8, 28)), spotMat);
+  buttonRing.position.set(-CASE_W / 2 + 0.07, CASE_H - 0.05, CASE_D / 2 + 0.018);
+  buttonRing.renderOrder = 3;
+  shell.add(buttonRing);
+  const lidGlow = new THREE.Mesh(trackG(new THREE.PlaneGeometry(CASE_W - 0.09, coverH - 0.04)), spotMat);
+  lidGlow.position.z = 0.0095;
+  const lidGlowBack = lidGlow.clone();
+  lidGlowBack.rotation.y = Math.PI;
+  lidGlowBack.position.z = -0.0095;
+  coverPanel.add(lidGlow, lidGlowBack);
 
   // Diagnostic POST LED strip mounted cleanly LEFT of heatStrip on top bezel (never overlapping!)
   const zoneLeds: Record<string, THREE.Mesh> = {
-    cpu: makeLed(-0.205, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, chassisGroup),
-    ram: makeLed(-0.18, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, chassisGroup),
-    drive: makeLed(-0.155, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, chassisGroup),
-    psu: makeLed(-0.13, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, chassisGroup),
+    cpu: makeLed(-0.205, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, shell),
+    ram: makeLed(-0.18, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, shell),
+    drive: makeLed(-0.155, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, shell),
+    psu: makeLed(-0.13, CASE_H - 0.05, CASE_D / 2 + 0.006, matFaultLed, trackG, shell),
   };
 
   // Runtime state (zero allocation in update loop)
@@ -570,7 +688,9 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
     part.visible = show;
   };
   let lastProblems: readonly BootCode[] = [];
-  let heldSlot: SlotKind | null = null;
+  let heldSlot: Held | null = null;
+  let needed: BenchSpot | null = null;
+  let isClosed = false, dabbedFor: number | null = null;
   let heldTargetLocal = new THREE.Vector3();
   let heldVelX = 0;
   let heldVelY = 0;
@@ -591,13 +711,129 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   const hitWorld = new THREE.Vector3();
   const localPt = new THREE.Vector3();
   const anchorWorld = new THREE.Vector3();
+  const worldQuat = new THREE.Quaternion();
+
+  /** The pointer on a plane parallel to the open front; the answer is in localPt. */
+  const onPlane = (x: number, y: number, width: number, height: number, camera: THREE.Camera, z: number): boolean => {
+    ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    planeNormal.set(0, 0, 1).applyQuaternion(chassisGroup.getWorldQuaternion(worldQuat));
+    planePoint.set(0, 0.28, z);
+    chassisGroup.localToWorld(planePoint);
+    benchPlane.setFromNormalAndCoplanarPoint(planeNormal, planePoint);
+    if (!raycaster.ray.intersectPlane(benchPlane, hitWorld)) return false;
+    chassisGroup.worldToLocal(localPt.copy(hitWorld));
+    return true;
+  };
+  const toPage = (local: THREE.Vector3, width: number, height: number, camera: THREE.Camera) => {
+    chassisGroup.localToWorld(anchorWorld.copy(local)).project(camera);
+    return { x: ((anchorWorld.x + 1) / 2) * width, y: ((1 - anchorWorld.y) / 2) * height };
+  };
+  /** Fingers are wide: how near a small thing has to be, in pixels. */
+  const near = (height: number) => Math.max(30, height * 0.045);
+  const multi: Partial<Record<Held, THREE.Group[]>> = { memory: memSlots, accelerator: gpuSlots, drive: driveSlots };
+  const single: Partial<Record<Held, THREE.Object3D>> = { chassis: shell, board: boardGroup, processor: cpuGroup, cooler: coolerGroup, psu: psuGroup, network: nicGroup };
+  const isFull = (a: SlotAnchor): boolean => (multi[a.slot]?.[a.index] ?? single[a.slot])?.visible ?? false;
+  const parts: THREE.Object3D[] = [boardGroup, cpuGroup, coolerGroup, psuGroup, nicGroup, ...memSlots, ...gpuSlots, ...driveSlots];
 
   return {
     group,
     serverUid,
+    need: (spot) => { needed = spot; },
+    touch: (x, y, width, height, camera) => {
+      if (!shell.visible && !parts.some((p) => p.visible)) return null;
+      const close = (p: THREE.Vector3) => { const at = toPage(p, width, height, camera); return Math.hypot(at.x - x, at.y - y); };
+      if (shell.visible && close(buttonRing.position) < near(height) * 0.8) return { kind: "button" };
+      let best: (typeof loose)[number] | null = null, far = near(height) * 1.2;
+      for (const l of loose) if (l.out) { const d = close(l.plug.position); if (d < far) { far = d; best = l; } }
+      if (best) return { kind: "plug", run: best.run, plugged: false };
+      if (needed === "paste" && close(cpuGroup.position) < height * 0.3) return { kind: "paste" };
+      ndc.set((x / width) * 2 - 1, -(y / height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      for (const h of raycaster.intersectObjects([coverPivot, ...parts, ...[...cableMeshes.values()].flatMap((c) => [c.mesh, ...c.plugs])], true)) {
+        // A ray also meets what is not shown.
+        let o: THREE.Object3D | null = h.object, shown = true, target: PickTarget | null = null;
+        for (; o && o !== chassisGroup; o = o.parent) {
+          if (!o.visible) shown = false;
+          target ??= (o.userData.pickTarget as PickTarget | undefined) ?? null;
+          if (o === coverPivot && shown) return { kind: "lid" };
+        }
+        if (!shown || isClosed) continue;
+        // A fan or a trim says nothing itself: its part does.
+        if (!target) for (o = h.object; o && !target; o = o.parent) if (parts.includes(o)) o.traverse((c) => { target ??= (c.userData.pickTarget as PickTarget | undefined) ?? null; });
+        if (target?.kind === "slot") return { kind: "part", slot: target.slot, index: target.index };
+        if (target?.kind === "cable") return { kind: "plug", run: target.run, plugged: true };
+      }
+      return null;
+    },
+    spot: (spot, run, width, height, camera) => {
+      if (spot === "button") return toPage(buttonRing.position, width, height, camera);
+      if (spot === "lid") {
+        coverPanel.getWorldPosition(hitWorld);
+        return toPage(chassisGroup.worldToLocal(localPt.copy(hitWorld)), width, height, camera);
+      }
+      if (spot === "plugs") {
+        const l = run ? loose.find((o) => o.run === run) : loose.find((o) => o.out);
+        return l ? toPage(run ? l.socket : l.plug.position, width, height, camera) : null;
+      }
+      const slot = spot === "paste" ? "processor" : spot;
+      const a = anchors.find((o) => o.slot === slot && (spot === "paste" || !isFull(o))) ?? anchors.find((o) => o.slot === slot);
+      return a ? toPage(a.local, width, height, camera) : null;
+    },
+    pull: (run, x, y, width, height, camera) => {
+      const l = loose.find((o) => o.run === run);
+      if (!l || !onPlane(x, y, width, height, camera, 0.14)) return false;
+      l.held = true;
+      const at = toPage(l.socket, width, height, camera), fits = Math.hypot(at.x - x, at.y - y) < near(height);
+      if (fits) l.goal.copy(l.socket);
+      else l.goal.set(Math.max(-0.5, Math.min(0.5, localPt.x)), Math.max(0.03, Math.min(CASE_H + 0.1, localPt.y)), 0.14);
+      return fits;
+    },
+    letGo: (run, plugged) => {
+      const l = loose.find((o) => o.run === run);
+      if (!l) return;
+      l.held = false;
+      l.goal.copy(plugged ? l.socket : l.rest);
+    },
+    dab: (x, y, width, height, camera, start) => {
+      if (cpuGroup.visible && !coolerGroup.visible && onPlane(x, y, width, height, camera, cpuGroup.position.z + 0.014)) {
+        const px = localPt.x - cpuGroup.position.x, py = localPt.y - cpuGroup.position.y, cell = LID / DABS, before = covered.size;
+        const fromX = start ? px : rubX, fromY = start ? py : rubY;
+        rubX = px; rubY = py;
+        for (let i = 0; i < DABS * DABS; i++) {
+          // The nearest point of the stroke, not only its end: a quick hand rubs too.
+          const cx = ((i % DABS) + 0.5 - DABS / 2) * cell, cy = (Math.floor(i / DABS) + 0.5 - DABS / 2) * cell;
+          const sx = px - fromX, sy = py - fromY, long = sx * sx + sy * sy;
+          const u = long > 0 ? Math.max(0, Math.min(1, ((cx - fromX) * sx + (cy - fromY) * sy) / long)) : 0;
+          const dx = cx - fromX - u * sx, dy = cy - fromY - u * sy;
+          if (dx * dx + dy * dy < 0.0125 * 0.0125) covered.add(i);
+        }
+        if (covered.size !== before) { pasteDisc.visible = false; drawDabs(); }
+      }
+      return covered.size / (DABS * DABS);
+    },
+    dabNext: () => {
+      for (let i = 0, n = 0; i < DABS * DABS && n < DABS; i++) if (!covered.has(i)) { covered.add(i); n++; }
+      pasteDisc.visible = false;
+      drawDabs();
+      return covered.size / (DABS * DABS);
+    },
     syncServer: (server, nextFanLoad, problems) => {
       fanLoad = Math.max(0, Math.min(1.5, nextFanLoad));
       lastProblems = problems;
+      shell.visible = feetInst.visible = shadow.visible = coverPivot.visible = !!server?.slots.chassis;
+      isClosed = !!server?.closed;
+      // Paste that was put on somebody else's lid, or is under a cooler by now.
+      if (dabbedFor !== (server?.uid ?? null) || server?.slots.cooler || !server?.slots.processor || server.closed) {
+        dabbedFor = server?.uid ?? null;
+        if (covered.size) { covered.clear(); drawDabs(); }
+      }
+      for (const l of loose) {
+        const out = !!server && !server.closed && !!server.slots.cable && !server.cables[l.run]?.plugged
+          && (l.run !== "acceleratorPower" || server.slots.accelerator.some(Boolean)) && (l.run !== "network" || !!server.slots.network);
+        if (out !== l.out) { l.out = out; l.held = false; l.goal.copy(l.rest); l.plug.position.copy(out && shownFor === server?.uid ? l.socket : l.rest); cordsDirty = true; shadowDirty = true; }
+        l.plug.visible = l.ring.visible = out;
+      }
       if (!server) {
         boardGroup.visible = false;
         cpuGroup.visible = false;
@@ -625,7 +861,7 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       seat(psuGroup, !!server.slots.psu, server.uid);
       seat(nicGroup, !!server.slots.network, server.uid);
 
-      pasteDisc.visible = server.paste !== null && !!server.slots.processor;
+      pasteDisc.visible = server.paste !== null && !!server.slots.processor && covered.size === 0;
       if (pasteDisc.visible) {
         const s = 0.55 + Math.max(0, Math.min(1, server.paste ?? 0.5)) * 0.55;
         pasteDisc.scale.set(s, 1, s);
@@ -701,6 +937,33 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       matFaultLed.emissiveIntensity = lastProblems.length > 0 ? (reduced ? 0.9 : 0.55 + Math.sin(elapsed * 3.1) * 0.42) : 0;
       matHeatStrip.emissiveIntensity = heatShare > 0.65 && powered ? Math.min(1.4, (heatShare - 0.65) * 3.8) : 0;
 
+      // Where the hands are needed swells slowly.
+      const call = reduced ? 0.42 : 0.32 + Math.sin(elapsed * 3.2) * 0.16;
+      if (!heldMesh.visible) {
+        const slot = needed === "paste" ? "processor" : needed;
+        let free = -1;
+        for (const a of anchors) if (a.slot === slot && !isFull(a) && free < 0) free = a.index;
+        for (const a of anchors) {
+          const gm = a.guide.material as THREE.MeshBasicMaterial;
+          const goal = a.slot === slot && (needed === "paste" ? covered.size === 0 : a.index === free) ? call * 0.8 : 0;
+          gm.color.copy(spotMat.color);
+          gm.opacity += (goal - gm.opacity) * Math.min(1, dt * 8);
+        }
+      }
+      buttonRing.visible = needed === "button";
+      lidGlow.visible = lidGlowBack.visible = needed === "lid";
+      spotMat.opacity = needed === "button" ? 0.55 + call * 0.9 : call * 0.5;
+      const pulling = loose.some((l) => l.held);
+      for (const l of loose) {
+        if (!l.out) continue;
+        l.ringMat.opacity = l.held ? call * 2 : pulling ? 0.12 : needed === "plugs" ? 0.75 : 0.3;
+        if (l.plug.position.distanceToSquared(l.goal) > 1e-7) {
+          l.plug.position.lerp(l.goal, reduced ? 1 : Math.min(1, dt * (l.held ? 24 : 9)));
+          cordsDirty = true;
+        }
+      }
+      if (cordsDirty) { cordsDirty = false; drawCords(); }
+
       // Held part subtle weight tilt + settle/refuse motion
       if (heldMesh.visible) {
         if (settleAnim.mode === "none") {
@@ -743,7 +1006,9 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       if (heldSlot !== part.slot || !heldMesh.visible) {
         heldSlot = part.slot;
         settleAnim.mode = "none";
-        resizeGhostForSlot(heldMesh, part.slot);
+        heldMesh.clear();
+        heldMesh.add(modelOf(part.slot));
+        heldMesh.rotation.set(0, 0, 0);
         heldMesh.visible = true;
         lastHeldX = x;
         lastHeldY = y;
@@ -753,31 +1018,16 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       lastHeldX = x;
       lastHeldY = y;
 
-      ndc.x = (x / width) * 2 - 1;
-      ndc.y = -(y / height) * 2 + 1;
-      raycaster.setFromCamera(ndc, camera);
-
-      // Intersect a plane parallel to the open front of the chassis
-      planeNormal.set(0, 0, 1).applyQuaternion(chassisGroup.getWorldQuaternion(new THREE.Quaternion()));
-      planePoint.set(0, 0.28, 0.16);
-      chassisGroup.localToWorld(planePoint);
-      benchPlane.setFromNormalAndCoplanarPoint(planeNormal, planePoint);
-
-      if (raycaster.ray.intersectPlane(benchPlane, hitWorld)) {
-        localPt.copy(hitWorld);
-        chassisGroup.worldToLocal(localPt);
-      } else {
-        localPt.set(0, 0.28, 0.18);
-      }
-      localPt.x = Math.max(-CASE_W * 0.65, Math.min(CASE_W * 0.65, localPt.x));
-      localPt.y = Math.max(0.05, Math.min(CASE_H + 0.18, localPt.y));
+      if (!onPlane(x, y, width, height, camera, part.slot === "usb" ? CASE_D / 2 + 0.03 : 0.16)) localPt.set(0, 0.28, 0.18);
+      localPt.x = Math.max(-CASE_W * 1.1, Math.min(CASE_W * 1.1, localPt.x));
+      localPt.y = Math.max(-0.2, Math.min(CASE_H + 0.18, localPt.y));
 
       // Magnetic pull toward the nearest matching slot anchor
       let best: SlotAnchor | null = null;
       let bestDist = Infinity;
       for (const a of anchors) {
         const gm = a.guide.material as THREE.MeshBasicMaterial;
-        if (a.slot === part.slot) {
+        if (a.slot === part.slot && !isFull(a)) {
           anchorWorld.copy(a.local);
           const d = Math.hypot(localPt.x - anchorWorld.x, localPt.y - anchorWorld.y);
           gm.color.set("#B8743A");
@@ -801,7 +1051,7 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
         const gm = best.guide.material as THREE.MeshBasicMaterial;
         gm.color.set(matGuideHot.color);
         gm.opacity = 0.58;
-        return { kind: "slot", serverUid, slot: best.slot, index: best.index };
+        return { kind: "slot", serverUid, slot: best.slot as SlotKind, index: best.index };
       }
 
       heldTargetLocal.copy(localPt);
@@ -810,6 +1060,10 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
 
     drop: (how) => {
       if (!heldMesh.visible) return;
+      if (how === "fit" && heldSlot === "usb") {
+        settleAnim = { mode: "fit", t: 0, start: heldMesh.position.clone(), end: anchors.find((a) => a.slot === "usb")!.local.clone() };
+        return;
+      }
       if (how === "back") {
         settleAnim = {
           mode: "back",
@@ -903,35 +1157,4 @@ function makeLed(
   m.visible = false;
   parent.add(m);
   return m;
-}
-
-function resizeGhostForSlot(mesh: THREE.Mesh, slot: SlotKind): void {
-  switch (slot) {
-    case "processor":
-      mesh.scale.set(0.62, 0.62, 0.35);
-      break;
-    case "memory":
-      mesh.scale.set(0.18, 1.35, 0.85);
-      break;
-    case "cooler":
-      mesh.scale.set(0.95, 0.95, 1.2);
-      break;
-    case "accelerator":
-      mesh.scale.set(2.4, 0.45, 1.9);
-      break;
-    case "drive":
-      mesh.scale.set(1.1, 0.42, 2.2);
-      break;
-    case "psu":
-      mesh.scale.set(1.5, 1.05, 2.6);
-      break;
-    case "board":
-      mesh.scale.set(2.9, 2.5, 0.25);
-      break;
-    case "network":
-      mesh.scale.set(1.15, 0.3, 1.2);
-      break;
-    default:
-      mesh.scale.set(1, 1, 1);
-  }
 }

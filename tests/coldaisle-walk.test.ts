@@ -14,6 +14,7 @@ import {
 import {
   BENCH_POS,
   buildRoomBoxes,
+  CRATE_POS,
   DESK_POS,
   DOOR_H,
   EXPAND_W,
@@ -23,6 +24,7 @@ import {
   ROOM_D,
   ROOM_W,
   SPAWN_POSE,
+  benchFrame,
   stationPoseFor,
   WALL_H,
 } from "../src/games/coldaisle/field3d/roomLayout";
@@ -194,5 +196,37 @@ describe("Cold Aisle walkable room physics & layout", () => {
     const path = findPath(SPAWN_POSE.x, SPAWN_POSE.z, -5.4, 0.2, grid, expanded);
     expect(path.length).toBeGreaterThan(0);
     expect(path[path.length - 1].x).toBeLessThan(-4.5);
+  });
+});
+
+describe("Cold Aisle: standing at the bench", () => {
+  it("frames the whole machine in what is left free, on any screen", () => {
+    // Width, height, half the angle of view, and the free part.
+    for (const [w, h, fov, top, low] of [[1280, 720, 44, 150, 560], [1000, 640, 44, 190, 478], [390, 844, 62, 215, 683], [844, 390, 44, 58, 286], [1440, 900, 44, 150, 740]]) {
+      const tan = Math.tan((fov * Math.PI) / 360), { back, look } = benchFrame(w, h, tan, top, low), px = h / (2 * back * tan);
+      const at = (y: number) => h / 2 - (y - look) * px;
+      expect(at(0.58), `${w}x${h}: the power button is under the line`).toBeGreaterThan(top);
+      expect(at(0), `${w}x${h}: the foot of the case is under the parts`).toBeLessThan(low);
+      expect(0.68 * px, `${w}x${h}: wider than the picture`).toBeLessThan(w);
+    }
+  });
+});
+
+describe("Cold Aisle: walking to a crate", () => {
+  it("ends in front of it with the eyes on it, also when the floor is full of machines", () => {
+    const machines = Array.from({ length: 10 }, (_, i) => { const p = hardwareSpotFor(i); return { id: `m${i}`, minX: p.x - 0.35, maxX: p.x + 0.35, minY: 0, maxY: 1.9, minZ: p.z - 0.4, maxZ: p.z + 0.4 }; });
+    const grid = new SpatialGrid();
+    grid.rebuild(buildRoomBoxes(0, machines));
+    const pose = stationPoseFor({ kind: "crates" }), walker = new WalkController(SPAWN_POSE.x, 3, 0, 0.2);
+    const path = findPath(SPAWN_POSE.x, 3, pose.walkGoalX, pose.walkGoalZ, grid, getRoomBounds(0));
+    expect(path.length).toBeGreaterThan(0);
+    walker.setPath(path, { x: pose.lookX, y: pose.lookY, z: pose.lookZ });
+    for (let i = 0; i < 1200; i++) walker.update(1 / 60, grid, getRoomBounds(0), false);
+    const { x, z, yaw, pitch } = walker.state, far = Math.hypot(CRATE_POS.x - x, CRATE_POS.z - z);
+    expect(far).toBeLessThan(1.5);
+    // The line of sight meets the crate.
+    expect(x - Math.sin(yaw) * far).toBeCloseTo(CRATE_POS.x, 0);
+    expect(z - Math.cos(yaw) * far).toBeCloseTo(CRATE_POS.z, 0);
+    expect(EYE_HEIGHT + Math.tan(pitch) * far).toBeLessThan(0.7);
   });
 });

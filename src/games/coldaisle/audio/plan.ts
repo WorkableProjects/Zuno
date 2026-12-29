@@ -19,6 +19,7 @@ export function eventCue(event: SimEvent): SoundCue | null {
     case "throttle": return event.on ? cue("thermal-warning", "machines", 0.4) : cue("relay-a", "machines", 0.3);
     case "burned": return cue("burn-pop", "machines", 0.62);
     case "bought": return cue(event.what === "hardware" ? "hand-cash" : "hand-seat-b", "hands", 0.6);
+    case "unpacked": return cue("hand-box", "hands", 0.66);
     case "token": return cue("relay-b", "machines", 0.25);
     case "predicted": return cue("boot-check", "machines", 0.24);
     case "plot": return cue("hand-wall-a", "hands", 0.68);

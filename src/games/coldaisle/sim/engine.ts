@@ -12,7 +12,7 @@ import { designModelAction, deployAction, checkEraAdvance } from "./model";
 import { handServeAction, setPriceAction, stepServing } from "./serving";
 import { acceptContractAction, dropContractAction, advanceContracts, stepContracts, fillContractOffers } from "./contracts";
 import { companyNow } from "./company";
-import { buyHardwareAction } from "./fleet";
+import { buyHardwareAction, crated, deliver, unpackAction } from "./fleet";
 import { syncFeats } from "./feats";
 import { offline } from "./offline";
 import { isPolite } from "../data/talk";
@@ -51,10 +51,11 @@ function act(s: GameState, action: Action) {
     case "setPrice": return setPriceAction(s, action.price);
     case "acceptContract": return acceptContractAction(s, action.uid, companyNow(s).ii);
     case "dropContract": return dropContractAction(s, action.uid);
-    case "buyHardware": { const c = companyNow(s); return buyHardwareAction(s, action.hardwareId, action.amount, c.effects, c.raw.space, c.facility.spaceCap); }
+    case "buyHardware": { const c = companyNow(s); return buyHardwareAction(s, action.hardwareId, action.amount, c.effects, c.raw.space, c.facility.spaceCap, action.deliver); }
+    case "unpack": return unpackAction(s, action.uid);
     case "buyPlot": {const p=PLOTS.find(x=>x.id===action.plotId);if(!p)return reject("unknown");if(s.plots.includes(p.id))return reject("owned");if(p.needs&&!s.plots.includes(p.needs))return reject("needsFirst");if(s.money<p.price)return reject("money");s.money-=p.price;s.plots.push(p.id);s.feats.best.plots=s.plots.length;events.push({type:"plot",plotId:p.id});return ok;}
-    case "buildPower": { const b=POWER[action.kind]; if(b.era>s.era)return reject("era"); const owned=s.power.sources[action.kind]??0; const n=action.amount==="max"?Math.min(100,Math.floor(s.money/Math.max(1,b.baseCost))):action.amount; if(n<1)return reject("money"); const cost=plantCost(b,owned,n); if(cost>s.money)return reject("money");s.money-=cost;s.power.sources[action.kind]=owned+n;events.push({type:"bought",what:"power",id:action.kind,count:n});return ok; }
-    case "buildCooling": { const b=COOLING[action.kind]; if(b.era>s.era)return reject("era"); const owned=s.cooling.units[action.kind]??0; const n=action.amount==="max"?Math.min(100,Math.floor(s.money/Math.max(1,b.baseCost))):action.amount; if(n<1)return reject("money"); const cost=plantCost(b,owned,n); if(cost>s.money)return reject("money");s.money-=cost;s.cooling.units[action.kind]=owned+n;events.push({type:"bought",what:"cooling",id:action.kind,count:n});return ok; }
+    case "buildPower": { const b=POWER[action.kind]; if(b.era>s.era)return reject("era"); const owned=(s.power.sources[action.kind]??0)+crated(s,"power",action.kind); const n=action.amount==="max"?Math.min(100,Math.floor(s.money/Math.max(1,b.baseCost))):action.amount; if(n<1)return reject("money"); const cost=plantCost(b,owned,n); if(cost>s.money)return reject("money");s.money-=cost;if(action.deliver)deliver(s,"power",action.kind,n);else s.power.sources[action.kind]=(s.power.sources[action.kind]??0)+n;events.push({type:"bought",what:"power",id:action.kind,count:n});return ok; }
+    case "buildCooling": { const b=COOLING[action.kind]; if(b.era>s.era)return reject("era"); const owned=(s.cooling.units[action.kind]??0)+crated(s,"cooling",action.kind); const n=action.amount==="max"?Math.min(100,Math.floor(s.money/Math.max(1,b.baseCost))):action.amount; if(n<1)return reject("money"); const cost=plantCost(b,owned,n); if(cost>s.money)return reject("money");s.money-=cost;if(action.deliver)deliver(s,"cooling",action.kind,n);else s.cooling.units[action.kind]=(s.cooling.units[action.kind]??0)+n;events.push({type:"bought",what:"cooling",id:action.kind,count:n});return ok; }
     case "research": {const r=RESEARCH.find(x=>x.id===action.id);if(!r)return reject("unknown");if(s.research.includes(r.id))return reject("owned");if(r.era>s.era)return reject("era");if(!r.needs.every(n=>s.research.includes(n)))return reject("needsFirst");if(s.researchPoints<r.cost)return reject("research");s.researchPoints-=r.cost;s.research.push(r.id);events.push({type:"bought",what:"research",id:r.id,count:1});return ok;}
     case "benchmark": {return reject("locked");}
     case "setComputeShare": return setComputeShareAction(s, action.share);

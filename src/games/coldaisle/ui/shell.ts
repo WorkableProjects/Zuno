@@ -3,7 +3,7 @@ import { HARDWARE, HARDWARE_BY_ID, RESEARCH, RESEARCH_BY_ID, SKILLS } from "../d
 import type { Action, View } from "../sim/api";
 import { dataNeedTB } from "../economy/eras";
 import { trainGB } from "../economy/size";
-import { designOf, formatBytes, formatSize, REFUSED, sizesFor } from "./guide";
+import { designOf, formatBytes, formatSize, REFUSED, sizesFor, plantOwned } from "./guide";
 import { formatMoney, formatNum } from "./format";
 
 export type ShellProgram = "model" | "jobs" | "research" | "shop" | "monitor" | "chat" | "library";
@@ -87,8 +87,8 @@ function runCommandInner(line: string, view: View): ShellResult {
     const amountArg = words[words.length - 1];
     const amount: 1 | 10 | 100 | "max" = amountArg === "max" ? "max" : amountArg === "10" ? 10 : amountArg === "100" ? 100 : 1;
     const query = words.slice(1, amountArg === "max" || amountArg === "10" || amountArg === "100" ? -1 : undefined).join(" ");
-    const plant = query === "fan" ? { cost: plantCost(COOLING.fan, view.layout.cooling.fan ?? 0, 1), action: { type: "buildCooling", kind: "fan", campus: view.layout.campuses[0]?.id ?? "home", amount: 1 } as const }
-      : query === "circuit" ? { cost: plantCost(POWER.circuit, view.layout.power.circuit ?? 0, 1), action: { type: "buildPower", kind: "circuit", amount: 1 } as const } : null;
+    const plant = query === "fan" ? { cost: plantCost(COOLING.fan, plantOwned(view, "fan"), 1), action: { type: "buildCooling", kind: "fan", campus: view.layout.campuses[0]?.id ?? "home", amount: 1 } as const }
+      : query === "circuit" ? { cost: plantCost(POWER.circuit, plantOwned(view, "circuit"), 1), action: { type: "buildPower", kind: "circuit", amount: 1 } as const } : null;
     if (plant) return plant.cost > view.money ? one(`A ${query} costs ${money(plant.cost, view)}. You have ${money(view.money, view)}.`) : { lines: [`Buying a ${query} for ${money(plant.cost, view)}.`], actions: [plant.action] };
     const matches = HARDWARE.filter((h) => h.id.toLowerCase() === query || h.name.toLowerCase().includes(query));
     if (!query || matches.length !== 1) return one(matches.length > 1 ? "That name matches more than one item." : "No matching item. Try shop.");

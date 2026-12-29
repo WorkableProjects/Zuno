@@ -18,12 +18,12 @@ const started = Date.now(), say = (t) => console.log(`${((Date.now() - started) 
 const drawer = page.locator(".ca-drawer, .ca-win.is-front"), button = (hasText) => drawer.locator("button:not(.ca-tutorial-line)").filter({ hasText }).first(), press = (n) => button(n).click();
 const hint = () => page.locator(".ca-tutorial-line").innerText().catch(() => "(no hint)");
 const APP = { Terminal: "model", Contracts: "jobs", Research: "research", Shop: "shop", Monitor: "monitor", Chat: "chat", Library: "library", Skills: "skills", Type: "terminal" };
-/** Bench and Machines are in the drawer, the rest are programs on the computer. */
+/** Bench and Machines are in the room, the rest are programs on the computer. */
 const go = async (name) => {
   const os = page.locator(".ca-os:not(.is-leaving)"), hit = (l) => (false ? l.tap() : l.click());
   if (APP[name]) {
     if (!(await os.count())) { await hit(page.getByRole("button", { name: "Open the computer" })); await page.waitForTimeout(700); }
-    if (await page.locator(".ca-os-start").count()) await hit(page.locator(".ca-os-start"));
+    await page.locator(".ca-os-start").waitFor({ state: "detached" });
     const task = os.locator(`[data-task="${APP[name]}"]`);
     if (!(await task.count())) {
       // On a small screen the icons are under the window that is open.
@@ -33,8 +33,8 @@ const go = async (name) => {
     await page.waitForTimeout(300);
   } else {
     if (await os.count()) { await hit(page.getByRole("button", { name: "Leave the computer" })); await page.waitForTimeout(400); }
-    if (!(await page.locator(".ca-drawer").count())) await hit(page.getByRole("button", { name: "Open the bench" }));
-    await hit(page.locator(".ca-drawer .ca-tab").filter({ hasText: name }));
+    if (!(await page.locator(".ca-bench, .ca-drawer:not(.is-leaving)").count())) await hit(page.getByRole("button", { name: "Open the bench" }));
+    await hit(page.locator(".ca-tab").filter({ hasText: name })); await page.waitForTimeout(700);
   }
 };
 let failed = null;
@@ -58,9 +58,12 @@ try {
   say(`walked up to: ${await page.locator(".ca-reach-prompt").innerText()}`); await shot("walked");
   await page.keyboard.press("e"); await page.locator(".ca-os").waitFor(); await page.waitForTimeout(500); say("E opens the computer");
   const train = async (size) => {
-    await go("Terminal"); await press(size); await press(/^Train /);
+    await go("Terminal"); await press(size);
+    // Gathered already: what is left is the junk, then the training.
+    if (await drawer.locator(".ca-sheet").count()) { for (const l of await drawer.locator(".ca-sheet button").all()) if (/CLICK|asdf|Home \||visitor|r1ngt|404|win win|Lorem|the the|cookies/.test(await l.innerText())) await l.click(); await shot(`clean-${size}`); await press("Clean the text"); await button(/^Train /).waitFor({ timeout: 60000 }); }
+    await press(/^Train /);
     await page.waitForFunction(() => { const p = document.querySelector("[role=progressbar]"); return p && Number(p.getAttribute("aria-valuenow")) >= 97; }, null, { timeout: 60000, polling: 50 });
-    await shot(`train-${size}`); say(await hint()); await press("Stop training"); await press("Deploy the model"); await page.waitForTimeout(500);
+    say(await hint()); const at = await page.locator("[role=progressbar]").getAttribute("aria-valuenow"); await press("Stop training"); say(`stopped just after ${at}%`); await shot(`train-${size}`); await press("Deploy the model"); await page.waitForTimeout(500);
     say(`${size}: ${await drawer.locator(".ca-work-note").first().innerText()} ${await hint()}`);
   };
   await train("150K");

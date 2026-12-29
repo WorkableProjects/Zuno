@@ -2,6 +2,32 @@
 
 Dec 28, 2026 · @Caden D. Erwin
 
+## Where it stands (Dec 29, 2026)
+
+Release 0.1 is playable on `coldaisle/v1`: eras 1 and 2, from the old computer to the Garage. The pull request is a draft and is not merged before 1.0.
+
+**Done**
+
+- [x] The room: walk, look, step up to the bench and sit down at the computer, with mouse, touch, keys or pad. Overview from above. A list instead of the room on devices without WebGL2.
+- [x] Building by hand: 13 jobs from the case to the power button. Parts are carried to their place, paste is rubbed on, plugs are pulled in one by one, the lid is pressed shut, the system comes from a USB stick.
+- [x] Deliveries: machines, fans and circuits come in a crate and work once they are unpacked.
+- [x] The computer on the desk: ten programs, two of them marked as coming later (Skills, Blueprints).
+- [x] Training one step at a time: size, text, cleaning by hand, training that you stop yourself, deploy.
+- [x] All ten limits, contracts, eight research projects, seven plots of floor, heat, throttling and burned parts.
+- [x] 42 parts, 8 machines, 50 library entries, the 200 trophies with a picture each. Most trophies wait for what they ask about.
+- [x] Three save slots, export, earnings while away (80%, at most 8 hours), sound from open recordings, a theme.
+- [x] A tutorial of 13 steps that is played, not read.
+- [x] The inline icons (25 of them, each with a live demo) and their dev page.
+
+**Started**
+
+- [ ] The economy: budgets for all ten eras and a simulated player are there. Eras 1 and 2 are tuned; later eras miss some targets (`economy.md`).
+- [ ] The skill tree: 193 tiles are budgeted, only the start tile is in the game.
+
+**Not started:** blueprints, helpers and every other automation, used parts, overclocking, eras 3 to 10, model skills, the skill tree on screen, incidents and surges, resets, secrets, Moon and orbit.
+
+**Never checked:** frame rate on a real graphics card, a real phone, sound by ear, and whether ten minutes of building is fun for somebody who did not make it. That last one is the gate of 0.1.
+
 ## Pitch and rules
 
 **Cold Aisle** (working title) is a 3D tycoon incremental for Zuno, scoped like a $1M studio project and running entirely in the browser. You start by screwing together one computer and end running compute across worlds. You build the servers, grow the model, and never have enough of either.
@@ -30,25 +56,27 @@ The [PC Simulator page](https://www.roblox.com/games/92401274388677/PC-Simulator
 
 ## Core loop and expansion
 
-| # | Step | What you decide | Automated by |
-| --- | --- | --- | --- |
-| 1 | Read the market | Which contracts to chase, each asking for II and skills | Era 6 |
-| 2 | Design the model | Size, skills to train, compression later | Era 8 |
-| 3 | Gather data | Crawl, license, buy or make it | Era 4 |
-| 4 | Clean data | Quality against quantity and time | Era 4 |
-| 5 | Buy parts | New, used or locked parts | Era 3 |
-| 6 | Assemble servers | Parts, slots, cooling, blueprint | Era 3 |
-| 7 | Rack and wire | Placement, network, fibre | Era 5 |
-| 8 | Power and cool | Supply, containment, liquid | Era 6 |
-| 9 | Train | Compute share, stop time, checkpoints | Era 7 |
-| 10 | Evaluate | Benchmarks set II and skill levels | Era 5 |
-| 11 | Tune and safety test | Helpfulness, honesty, risk | Era 8 |
-| 12 | Compress and deploy | Quantize or distill: cheaper, maybe duller | Era 7 |
-| 13 | Serve requests | Pricing, queues, tokens into cash | Era 2 |
-| 14 | Run operations | Faults, surges, user feedback back into data | Era 9 |
-| 15 | Reinvest and release | Research, expansion, or a new generation | Never |
+| # | Step | What you decide | Automated by | In the game now |
+| --- | --- | --- | --- | --- |
+| 1 | Read the market | Which contracts to chase, each asking for II and skills | Era 6 | By hand |
+| 2 | Design the model | Size, skills to train, compression later | Era 8 | By hand: size only |
+| 3 | Gather data | Crawl, license, buy or make it | Era 4 | By hand: crawl only |
+| 4 | Clean data | Quality against quantity and time | Era 4 | By hand |
+| 5 | Buy parts | New, used or locked parts | Era 3 | By hand: new parts only |
+| 6 | Assemble servers | Parts, slots, cooling, blueprint | Era 3 | By hand |
+| 7 | Rack and wire | Placement, network, fibre | Era 5 | Wires inside a server; crates are unpacked |
+| 8 | Power and cool | Supply, containment, liquid | Era 6 | By hand: fans and circuits |
+| 9 | Train | Compute share, stop time, checkpoints | Era 7 | By hand |
+| 10 | Evaluate | Benchmarks set II and skill levels | Era 5 | Not yet |
+| 11 | Tune and safety test | Helpfulness, honesty, risk | Era 8 | Not yet |
+| 12 | Compress and deploy | Quantize or distill: cheaper, maybe duller | Era 7 | Deploy only |
+| 13 | Serve requests | Pricing, queues, tokens into cash | Era 2 | Sells by itself once deployed, or by hand |
+| 14 | Run operations | Faults, surges, user feedback back into data | Era 9 | Not yet |
+| 15 | Reinvest and release | Research, expansion, or a new generation | Never | By hand: research, machines, floor |
 
-Steps unlock a few at a time, so Era 1 uses only 5, 6, 9, 13 and 15. Each one is hands-on first, then automated, so the loop grows without becoming a chore. Automation still lets you step in for a bonus.
+No helper exists yet: the column "Automated by" says when each one comes.
+
+Steps unlock a few at a time. Each one is hands-on first, then automated, so the loop grows without becoming a chore. Automation still lets you step in for a bonus.
 
 **Ten limits drive the expansion.** Fixing one exposes the next, and the top bar always names the tightest.
 
@@ -90,10 +118,11 @@ The mechanics follow PC Simulator: [fit the CPU and cooler, then memory, board i
 | Network card | Cluster scaling | Needed to share one model |
 | Cables | Connects it all | Missed cable: no boot |
 
+- **By hand** (0.1, done): one job at a time, the place lights up, near enough is enough.
 - About 8 tiers per slot, 100+ parts in total.
 - Full PC Simulator behaviour: boot error codes, overclocking, overheating, locked parts, and a used market where parts can be worn, fake or carry ransomware.
 - Server stats come straight from the parts. A weak processor or network card starves good accelerators.
-- **Scale without tedium:** build one by hand, save it as a blueprint, then stamp whole racks. Open any server later to upgrade its parts, one at a time or across a fleet.
+- **Scale without tedium** (0.3): build one by hand, save it as a blueprint, then stamp whole racks. Open any server later to upgrade its parts, one at a time or across a fleet.
 
 ## How the model grows
 
@@ -383,7 +412,7 @@ One start tile and six branches of 32 tiles (193 in all). Each branch has 2 keys
 
 **Signature moment:** buying a plot pushes the wall out, the floor tiles drop in and the camera pulls back.
 
-**UI:** one top line (cash, tokens per second, the tightest limit), a build tray at the bottom, everything else opens from the building you click. It works with mouse, touch, keys and controller, in all six Zuno themes, with reduced motion. Animations follow the thing being changed, and everyday ones finish in under half a second.
+**UI:** one top line (cash, tokens per second, the tightest limit), the parts on the lower edge of the bench, everything else opens from the building you click. It works with mouse, touch, keys and controller, in all six Zuno themes, with reduced motion. Animations follow the thing being changed, and everyday ones finish in under half a second.
 
 **Tokens like :imageGen:** (read here as inline capability icons you can type as a developer)
 
@@ -421,15 +450,15 @@ Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and 
 
 **Phases** (each ends at a gate; a failed gate means redo)
 
-| Release | Phase | Build | Gate |
-| --- | --- | --- | --- |
-| 0.1 | Grey slice | Server building, one limit, first contract | Building is fun for 10 minutes with plain boxes |
-| 0.2 | Economy | All limits, II, full simulator, offline | Simulated curve has no long dead stretch |
-| 0.3 | First act | Eras 1 to 3 final art, parts, blueprints, sound | Passes the slop review at full size |
-| 0.5 | Growth | Eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text |
-| 0.7 | Scale | Eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine |
-| 0.9 | Beyond | Orbit, Moon, sun ring, Paradigm Shift | A scripted save reaches the end |
-| 1.0 | Completion | 200 trophies, secrets, missables, polish | Every trophy proven reachable |
+| Release | Phase | Build | Gate | Done |
+| --- | --- | --- | --- | --- |
+| 0.1 | Grey slice | Server building, one limit, first contract | Building is fun for 10 minutes with plain boxes | Built. Gate open: nobody has judged the ten minutes yet |
+| 0.2 | Economy | All limits, II, full simulator, offline | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
+| 0.3 | First act | Eras 1 to 3 final art, parts, blueprints, sound | Passes the slop review at full size | Partly: art and sound of eras 1 and 2 |
+| 0.5 | Growth | Eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text | The inline icons only |
+| 0.7 | Scale | Eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine | No |
+| 0.9 | Beyond | Orbit, Moon, sun ring, Paradigm Shift | A scripted save reaches the end | No |
+| 1.0 | Completion | 200 trophies, secrets, missables, polish | Every trophy proven reachable | Trophies are written and drawn; most cannot be earned yet |
 
 **Review after every step**
 
@@ -438,7 +467,7 @@ Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and 
 3. Fix the worst three.
 4. Take the same shots again. Revert if it is not better.
 
-Typecheck and the few relevant tests run locally; CI runs the rest. Nothing merges without your OK.
+Typecheck and the few relevant tests run locally; CI runs the rest. Nothing merges before 1.0, and then only with your OK.
 
 ## Still needed from you
 

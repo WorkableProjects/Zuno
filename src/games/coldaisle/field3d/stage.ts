@@ -6,10 +6,12 @@
  */
 import * as THREE from "three";
 import type { Pulse, SimEvent, View } from "../sim/api";
-import type { PartId, ScaleId, SlotKind } from "../types";
+import type { PartId, ScaleId } from "../types";
 import type {
+  BenchSpot,
   CameraMove,
   CaWalkStage,
+  Held,
   PickTarget,
   Reach,
   StageStats,
@@ -17,13 +19,17 @@ import type {
   WalkState,
 } from "./api";
 import { DioramaCamera } from "./camera";
-import { findPath, SpatialGrid, WalkController } from "./collision";
+import { EYE_HEIGHT, findPath, SpatialGrid, WalkController } from "./collision";
 import { HardwareRegistry } from "./hardwareRegistry";
 import { fit, Pace, ratioFor } from "./pace";
 import {
+  benchFrame,
+  BENCH_POS,
   buildRoomBoxes,
+  CRATE_POS,
   EXPAND_W,
   getRoomBounds,
+  HERO_LOCAL,
   SPAWN_POSE,
   stationPoseFor,
 } from "./roomLayout";
@@ -86,9 +92,13 @@ export function createStage(): CaWalkStage {
   arrowGeo.rotateX(Math.PI);
   let arrowY = 0;
 
+  let crateCount = 0;
+  let need: BenchSpot | null = null;
+  let freeTop = 70, freeLow = Infinity;
   const rebuildCollision = () => {
     const expandX = expanded ? -EXPAND_W : 0;
-    const hwBoxes = hardware ? hardware.collisionBoxes() : [];
+    const hwBoxes = hardware ? [...hardware.collisionBoxes()] : [];
+    if (crateCount > 0) hwBoxes.push({ id: "crates", minX: CRATE_POS.x - CRATE_POS.w / 2, maxX: CRATE_POS.x + CRATE_POS.w / 2, minY: 0, maxY: 0.42, minZ: CRATE_POS.z - CRATE_POS.d / 2, maxZ: CRATE_POS.z + CRATE_POS.d / 2 });
     grid.rebuild(buildRoomBoxes(expandX, hwBoxes));
   };
   rebuildCollision();
@@ -120,6 +130,8 @@ export function createStage(): CaWalkStage {
         return `lamp:${t.campusId}:${t.index}`;
       case "model":
         return "model";
+      case "crates":
+        return `crates:${lastView?.crates.length ?? 0}`;
       case "note":
         return `note:${t.noteId}`;
       case "secret":
@@ -143,7 +155,7 @@ export function createStage(): CaWalkStage {
     if (straight) return straight;
     for (const aim of NEAR_AIMS) {
       const near = reachAlong(aim);
-      if (near && (near.target.kind === "model" || "serverUid" in near.target)) return near;
+      if (near && (near.target.kind === "model" || near.target.kind === "crates" || "serverUid" in near.target)) return near;
     }
     return null;
   };
@@ -156,6 +168,7 @@ export function createStage(): CaWalkStage {
       const h = hits[i];
       if (h.distance > MAX_REACH_M) break;
       const target = resolvePickTarget(h.object);
+      if (target?.kind === "crates" && !lastView?.crates.length) continue;
       if (target) return { target, distance: h.distance };
     }
     return null;
@@ -271,6 +284,15 @@ export function createStage(): CaWalkStage {
     if (station !== null && hero && isDesk(station)) {
       const at = hero.monitor.getWorldPosition(worldPos), desk = deskView();
       cam.updateStation(at.x, at.y + desk.up, at.z + desk.distance, at.x, at.y + desk.up, at.z, dt, reducedMotion, true);
+    } else if (station !== null && hero && need === "paste" && "serverUid" in station) {
+      // Leaning in: the lid of a processor is small.
+      const x = BENCH_POS.x + HERO_LOCAL.x - 0.09, y = BENCH_POS.h + 0.39, z = BENCH_POS.z + HERO_LOCAL.z;
+      cam.updateStation(x, y + 0.06, z + 0.5, x, y - 0.03, z - 0.16, dt, reducedMotion);
+    } else if (station !== null && hero && "serverUid" in station) {
+      const aspect = width / height, tan = Math.tan(((aspect < 0.75 ? 62 : aspect < 1.1 ? 52 : 44) * Math.PI) / 360);
+      const { back, look } = benchFrame(width, height, tan, freeTop, Math.min(height, freeLow));
+      const x = BENCH_POS.x + HERO_LOCAL.x, y = BENCH_POS.h + look, z = BENCH_POS.z + HERO_LOCAL.z;
+      cam.updateStation(x + 0.04, y + back * 0.2, z + back, x, y, z, dt, reducedMotion, true);
     } else if (station !== null && hero) {
       const pose = stationPoseFor(station);
       cam.updateStation(
@@ -430,6 +452,8 @@ export function createStage(): CaWalkStage {
           hero.triggerPlotOpened(undefined, true);
           rebuildCollision();
         }
+        hero.setCrates(view.crates.length);
+        if (crateCount !== view.crates.length) { crateCount = view.crates.length; rebuildCollision(); lastReachKey = ""; }
         hero.setPlots(view.layout.plots);
         hero.setEraTint(view.era);
         hero.setModelSize(view.model.model.pM);
@@ -512,7 +536,7 @@ export function createStage(): CaWalkStage {
       const hits = raycaster.intersectObjects(targets, !activeScale.hero);
       for (const hit of hits) {
         const t = resolvePickTarget(hit.object);
-        if (t) return t;
+        if (t && (t.kind !== "crates" || lastView?.crates.length)) return t;
       }
       // Fallback: full hierarchy search in case hardware instances were clicked.
       if (activeScale.hero) {
@@ -587,7 +611,7 @@ export function createStage(): CaWalkStage {
     mark(place) {
       arrow.visible = !!place && !!activeScale?.hero;
       if (!place || !activeScale?.hero) return;
-      if (place === "desk") activeScale.hero.monitor.getWorldPosition(arrow.position); else arrow.position.copy(activeScale.hero.heroPos);
+      if (place === "desk") activeScale.hero.monitor.getWorldPosition(arrow.position); else if (place === "crates") arrow.position.set(CRATE_POS.x, 0.5, CRATE_POS.z); else arrow.position.copy(activeScale.hero.heroPos);
       arrowY = arrow.position.y + (place === "desk" ? 0.5 : 0.62);
     },
 
@@ -611,11 +635,11 @@ export function createStage(): CaWalkStage {
         roomBounds(),
       );
       if (path.length > 0) {
-        walkCtrl.setPath(path);
+        walkCtrl.setPath(path, { x: pose.lookX, y: pose.lookY, z: pose.lookZ });
       } else {
         walkCtrl.teleport(pose.walkGoalX, pose.walkGoalZ);
         const yaw = Math.atan2(-(pose.lookX - pose.walkGoalX), -(pose.lookZ - pose.walkGoalZ));
-        walkCtrl.setYawPitch(yaw, -0.06);
+        walkCtrl.setYawPitch(yaw, Math.atan2(pose.lookY - EYE_HEIGHT, Math.hypot(pose.lookX - pose.walkGoalX, pose.lookZ - pose.walkGoalZ)));
       }
     },
 
@@ -644,7 +668,26 @@ export function createStage(): CaWalkStage {
     },
 
     // ── BenchControls ──
-    hold(part: { uid: number; partId: PartId; slot: SlotKind }, x: number, y: number): PickTarget | null {
+    touch: (x, y) => activeScale?.hero?.bench.touch(x, y, width, height, cam.camera) ?? null,
+    room(top, bottom) {
+      // A line that wraps does not move the picture.
+      if (Math.abs(top - freeTop) < 20 && Math.abs(bottom - freeLow) < 20) return;
+      freeTop = top; freeLow = bottom;
+      if (station !== null) cam.beginTransition(0.36, reducedMotion);
+    },
+    need(spot) {
+      if (spot === need) return;
+      if (station !== null && (need === "paste" || spot === "paste")) cam.beginTransition(0.36, reducedMotion);
+      need = spot;
+      activeScale?.hero?.bench.need(spot);
+    },
+    spot: (spot, run) => activeScale?.hero?.bench.spot(spot, run, width, height, cam.camera) ?? null,
+    pull: (run, x, y) => activeScale?.hero?.bench.pull(run, x, y, width, height, cam.camera) ?? false,
+    letGo: (run, plugged) => activeScale?.hero?.bench.letGo(run, plugged),
+    dab: (x, y, start = false) => activeScale?.hero?.bench.dab(x, y, width, height, cam.camera, start) ?? 0,
+    dabNext: () => activeScale?.hero?.bench.dabNext() ?? 0,
+
+    hold(part: { uid: number; partId: PartId; slot: Held }, x: number, y: number): PickTarget | null {
       const hero = activeScale?.hero;
       if (!hero) return null;
       return hero.bench.hold(part, x, y, width, height, cam.camera);
