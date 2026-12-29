@@ -9,6 +9,9 @@ The rules of the repository (`/CLAUDE.md`) hold here too. These are the owner's 
   the start, it can be switched off, and doing it by hand stays possible.
 - **By hand is not the same as fiddly.** One job at a time, and one line says which. The place lights up. Near enough is enough: things are pulled in.
   A press picks up and the next press puts down, so nobody has to hold a button. Keys, a pad and a finger do the same moves.
+- **Small is big.** Every small thing is a feature: it looks right up close and it works. An outlet has holes, a limit and something plugged in. A thing
+  has a state you can see, a use for the hand, a sound, and a number in the simulation. Better a few finished ones than many props.
+- **Graphics are a main point of this game,** never at the cost of frame rate.
 - **The pull request of `coldaisle/v1` is not merged before release 1.0 is done.** It stays a draft.
 - The simulation (`sim/`) decides, the page asks, the stage (`field3d/`) shows. Old saves keep working: new fields are optional.
 

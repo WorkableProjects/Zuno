@@ -102,6 +102,55 @@ Both are things in the room that you buy, place, wire and upgrade. Too little of
 
 - [ ] A machine works only when it has a plug and a network cable. Cables run along the floor or a tray and can be tidied.
 
+### Small is big (Dutch, Dec 29, 2026)
+
+**Every small thing is a feature: it looks right, and it works.** An outlet is not decoration. It has a place, a number of holes, a limit, and something is plugged into it. Nothing in the room is only there to look at if it could do its job.
+
+A thing is finished when it has all of these: a real shape up close, a state you can see, something your hand can do with it, a sound, a limit that counts in the simulation, and a line that says so when you look at it.
+
+**Outlets and power**
+
+- [ ] Outlets on the wall, in the floor and hanging from the ceiling, each with a frame, screws and a set number of holes. You buy them, choose where they go, and the cable to them is really there.
+- [ ] Power strips: a lit switch that cuts everything on it, a small lamp for "on", holes that fill up. A fat adapter covers the hole beside it, unless you turn it or use a short extension.
+- [ ] Distribution boxes screwed to the wall with brackets, chained one below the other. Each has its own limit, and the chain is only as strong as its weakest box.
+- [ ] Plugs are different things: wall plug, machine plug, heavy plug. A plug only goes where it fits. A colored collar tells the two feeds apart (feed A and feed B), so that a machine with two power supplies keeps running when one feed dies.
+- [ ] Cables hang, bundle and run through clips, trays and pipes along walls and ceilings. Cable ties and labels are things you buy and use. A tidy run is easier to follow, cools better, and counts for the trophies.
+- [ ] Overload one strip and its fuse goes: only that strip is dark, and you go there and reset it.
+
+**Racks**
+
+- [ ] A rack has real height units (24U, later 42U), rails with holes, cage nuts, adjustable feet, side panels, a door and light strips. Every machine takes its units, slides in on rails and is screwed down.
+- [ ] Look at it and one short block says it all: units used, watts of the most it can take, outlets used, network ports used, linked or not. Green is fine, amber is tight, red is over. A press opens the inspection.
+- [ ] What you look at gets a thin outline: you always know what your hand is on.
+- [ ] Shelves, blank plates, patch panels, a drawer with a screen, a power bar at the back: small parts, each with a use (blank plates keep the cold air where it belongs).
+
+**The start-up menu of a machine (BIOS)**
+
+- [ ] Every machine has one, by a key while it starts. A simple page shows the main things, a second one has every setting.
+- [ ] Shows: board, processor, each memory slot, each drive, temperatures, voltages, fan speeds, all from the simulation.
+- [ ] Changes: memory profile, a fan curve with points you drag, fan modes from silent to full speed, boot order (with the USB stick in it), fast start, clock and voltage.
+- [ ] **"If you save now"**: what it will earn, how much that changes, the hottest part, the power it draws, and whether it still starts. Every machine page gets such a block.
+- [ ] A setting that is too much does not start. A small jumper or button on the board puts everything back.
+
+**The computer on the desk grows into a real system**
+
+- [ ] Programs are installed one by one, some earned, some bought. A bar at the bottom with pinned programs, network, sound, clock and leave. Backgrounds to choose.
+- [ ] Work: files, text editor, mail, news, system information, disks (parts and formatting), updates, terminal.
+- [ ] Machines: hardware monitor, server manager, fan and light control, benchmark, tuning, memory checker, part planner that says before buying whether everything fits.
+- [ ] Money: wallet, power bill and contract with the power company, a marketplace for used parts, ready-made machines, a scrapyard, a dark market later on, share prices of the competitors.
+- [ ] Building: room planner, fleet and robots, vehicles.
+- [ ] Fun: music, weather that matches the window, small games, a camera, trophies, the ranking.
+- [ ] Each program is small and does one thing well. The names, icons and pictures are ours. The icons stay in one column on the desk; what does not fit goes into a start menu.
+
+**The room around it**
+
+- [ ] Doors that slide, windows with a view and weather, a roof with skylights, a ceiling fan that turns and cools a little, ducts that carry air, lamps on cords, an exit sign, a fire extinguisher that works.
+- [ ] A kitchen corner, plants, posters, a clock that is right, a bookshelf with the library in it, a toolbox where the tools really lie.
+- [ ] An upper floor with stairs and a railing, scaffolding, a pallet stacker you drive.
+- [ ] Things are of use where that makes sense: coffee for helpers, plants for the mood, the toolbox for the job.
+
+**How to build so many small things:** one table of objects (shape, price, size, sockets, limits, states, sound) and a handful of behaviors shared by all (plug, switch, door, drawer, screw, screen, light). A new object is a row, not a new system. Each release takes a handful to the very end; a half-done one is not shown.
+
 ### At least ten expansions of the area you build in
 
 These make the room you stand in larger. They come before and beside the 11 scales below. 0.1 has seven plots that only push one wall out: they become the first of these. Names and order are a proposal, prices come from the simulator.
@@ -115,7 +164,7 @@ These make the room you stand in larger. They come before and beside the 11 scal
 | 4 | Loading dock | Boxes on pallets, hand truck |
 | 5 | Power room | Panel, battery, generator |
 | 6 | Network room | Patch panel, fibre |
-| 7 | Upper floor | Offices, helpers |
+| 7 | Upper floor | Stairs and railing, offices, kitchen corner, helpers |
 | 8 | Cold room | Contained aisles |
 | 9 | Yard | Chillers, solar, forklift |
 | 10 | Second hall | Whole rows of racks |
@@ -170,7 +219,8 @@ A short look on Dec 29, 2026. The game is by Nonslop Studios, opened on Dec 11, 
 - **Its page says:** build and customize PCs, design your workshop, turn it into a business, mine cryptocurrency, run server farms, overclock, trade and sell PCs to other players, visit their workshops. "Easy to learn, fun to master."
 - **Its pictures show:** cards and parts in five generations (DDR1 to DDR5), better and better power supplies, a black market with rare parts, a nuclear reactor and a quantum computer.
 - **It sells looks for Robux:** room themes, case wraps, neon signs, plushies.
-- **Not found:** how its boxes, moving, expansions, power and network work exactly, and what they cost. Its [wiki](https://pcsimulator.miraheze.org/wiki/Main_Page) does not let programs read it, and nobody here has played it. The tables above are our own design from Dutch's description. A few screenshots or a short recording would settle it.
+- **Dutch's screenshots show** (Dec 29, 2026): wall, floor and hanging outlets with yellow cables run through the whole hall; distribution boxes screwed to the wall, chained, with colored plugs; power strips with switch and lamp; a 24U rack that says units, watts, outlets and ports used when you look at it, with an outline and an "Inspect" key; a start-up menu with fan curve, memory profile, boot order and a preview of what saving would earn; a desk computer with about forty programs; a large loft with an upper floor, stairs, kitchen, plants, skylight, duct, ceiling fan and a pallet stacker. It ran at about 30 pictures a second there. Ours has to do 60.
+- **Still not seen:** how its boxes behave, how things are moved, how the area grows, and prices. Its [wiki](https://pcsimulator.miraheze.org/wiki/Main_Page) does not let programs read it, and nobody here has played it. The tables above are our own design from Dutch's description and screenshots. A short recording of boxes, moving and expanding would settle the rest.
 
 We take the way it plays, not its names, art, texts or numbers.
 
@@ -595,7 +645,7 @@ Planned, not built. **The one idea:** this game has no floating panels. Every sc
 
 ## Graphics overhaul: light does the work (Dec 29, 2026)
 
-Planned, not built. Dutch asked for a full overhaul, "heavily radiated". It is read here as **light that radiates**: every lamp, window, screen and hot part throws real light that bounces through the room and lands on what stands near it. Tell us if you meant something else.
+Planned, not built. **Graphics are a main point of this game, not the last coat of paint** (Dutch). Two things carry it: light, where every lamp, window, screen and hot part throws real light that bounces and lands on what stands near it, and small things, which hold up when you put your nose to them.
 
 **Today:** one sun with one shadow, two fill lights without a source, flat materials, no reflections, no bounced light, no contact shadows.
 
@@ -611,6 +661,7 @@ Planned, not built. Dutch asked for a full overhaul, "heavily radiated". It is r
 | Materials | Painted steel with worn edges, brushed aluminum, oak, cardboard, rubber, dust, scratches, fingerprints, printed labels. Each has its own surface, not only its own color |
 | Models | Every one of the 42 parts and 8 machines gets its own shape with bevels, screws, ports and stickers. A better tier is recognized without reading |
 | Air | Dust in the light, haze in cold aisles, breath in the cold room, steam at the coolers |
+| Small things | Outlet frames, screw heads, plug collars, cable clips, labels, switch lamps, vents: modelled where the hand gets close, simpler from afar |
 | Damage | Dents, burn marks, dust and cable mess come from what really happened |
 | Camera | Slight depth of field when you lean in, gentle exposure when you come from the dark into the light |
 | Each era | A light of its own: warm garage, white closet, blue-white hall, wet green campus, reactor glow, hard sun in orbit |
@@ -627,7 +678,8 @@ Planned, not built. Dutch asked for a full overhaul, "heavily radiated". It is r
 
 **It must not cost frame rate.** Measured before and after on the same machine: 60 fps at 1080p on a laptop without a gaming card, at most 150 draw calls and 500K triangles, first load under 30 MB. Nothing is created per frame, nothing flickers, resolution is never lowered to pay for it. A phone draws less, but shows the same things.
 
-- [ ] Light first: one room, one lamp, one bench, old and new side by side. Dutch looks at it before anything else is made.
+- [ ] Dutch picks one or two pictures of games whose light he likes: they are the goal for the first room.
+- [ ] Light first: one room, one lamp, one outlet with a plug in it, one bench, old and new side by side. Dutch looks at it before anything else is made.
 - [ ] Materials and the room
 - [ ] The 42 parts and 8 machines
 - [ ] Heat, screens, the model, air and damage
@@ -682,8 +734,8 @@ Taken from Dutch's 330 phrases, kept whole in [`prompt-phrases.md`](prompt-phras
 | Release | Phase | Build | Gate | Done |
 | --- | --- | --- | --- | --- |
 | 0.1 | Grey slice | Server building, one limit, first contract | Building is fun for 10 minutes with plain boxes | Built. Gate open: nobody has judged the ten minutes yet |
-| 0.2 | Economy and the workshop | All limits, II, full simulator, offline. Boxes with physics, build mode, the first three areas, power and network steps 1 and 2, the ranking with the first 40 competitors. Audit against the prompt pack. The first room in the new light; home and save slots | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
-| 0.3 | First act | **Graphics overhaul and UI revamp** for everything up to era 3, parts, blueprints, sound | Passes the slop review at full size, and keeps 60 fps on your machine | Partly: art and sound of eras 1 and 2 |
+| 0.2 | Economy and the workshop | All limits, II, full simulator, offline. Boxes with physics, build mode, the first three areas, power and network steps 1 and 2 with working outlets, strips and plugs, the first rack, the ranking with the first 40 competitors. Audit against the prompt pack. The first room in the new light; home and save slots | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
+| 0.3 | First act | **Graphics overhaul and UI revamp** for everything up to era 3, parts, blueprints, sound, the start-up menu of a machine, a desk computer with installable programs | Passes the slop review at full size, and keeps 60 fps on your machine | Partly: art and sound of eras 1 and 2 |
 | 0.5 | Growth | In the new look from the start: eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text | The inline icons only |
 | 0.7 | Scale | In the new look from the start: eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine | No |
 | 0.9 | Beyond | Orbit, Moon, sun ring, Paradigm Shift, the last competitor and the ending | A scripted save reaches the end | No |
@@ -701,9 +753,10 @@ Typecheck and the few relevant tests run locally; CI runs the rest. Nothing merg
 ## Still needed from you
 
 - [x] Attach the skill tree design.
-- [ ] Screenshots or a recording of PC Simulator: its boxes, moving things, expansions, power and network.
-- [ ] "Heavily radiated": is light that radiates and bounces what you meant?
-- [ ] One or two pictures of games whose light you like.
+- [x] Screenshots of PC Simulator (power, rack, start-up menu, desk computer, hall).
+- [ ] A short recording of its boxes, moving things and expanding.
+- [x] "Heavily radiated" means: put the weight on graphics.
+- [ ] One or two pictures of games whose light you like (Dutch looks for them).
 - [ ] May competitors sabotage, or only take customers and money?
 - [ ] Check the list of areas and their order.
 - [ ] Keep the name Cold Aisle, or pick another.
