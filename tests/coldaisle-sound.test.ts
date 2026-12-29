@@ -23,7 +23,7 @@ describe("Cold Aisle sound", () => {
     expect([...CA_SOUND_FILES].sort()).toEqual(files);
     const credits = readFileSync("public/sounds/coldaisle/CREDITS.md", "utf8");
     for (const name of files) expect(credits).toContain(`| \`${name}.mp3\` |`);
-    expect(existsSync("public/music/coldaisle/Cold Aisle.mp3")).toBe(true);
+    expect(existsSync("public/music/Cold Aisle.mp3")).toBe(true);
     expect(readFileSync("public/music/coldaisle/CREDITS.md", "utf8")).toContain("CC0 1.0");
   });
 
