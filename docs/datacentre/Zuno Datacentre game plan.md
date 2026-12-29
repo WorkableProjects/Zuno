@@ -4,7 +4,7 @@ Dec 29, 2026 · Dutch + Gemini (Assisted)
 
 ## Agent Build Instructions (Read First)
 
-You are the next Claude agent working on **Zuno Datacentre (Cold Aisle)** inside the [Zuno repo](https://github.com/WorkableProjects/Zuno) (`src/games/coldaisle/`). Do not merge any PR before 1.0, and only then with Dutch's OK. There ARE reference images for certain things in the game, just based off the file name read the image when it's needed (I tried to make it as close as possible for this), in /docs/datacentre/references , they are SUPER important to see what they are for full understanding--hell, even loading them at the start is not a bad idea.. 
+You are the next Claude agent working on **Zuno Datacentre (Cold Aisle)** inside the [Zuno repo](https://github.com/WorkableProjects/Zuno) (`src/games/coldaisle/`). Do not merge any PR before 1.0, and only then with Dutch's OK. There ARE reference images for certain things in the game, just based off the file name read the image when it's needed (I tried to make it as close as possible for this), in /docs/datacentre/references , they are SUPER important to see what they are for full understanding--hell, even loading them at the start is not a bad idea. Also, make gthe controls WAY BETTER - they suck ass.
 
 ### Files to Inspect Before Writing Code
 
