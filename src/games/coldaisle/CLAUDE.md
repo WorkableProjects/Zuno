@@ -19,6 +19,7 @@ The rules of the repository (`/CLAUDE.md`) hold here too. These are the owner's 
 | Deliveries | `deliver`, `unpackAction` in `sim/fleet.ts`; `GameState.crates` |
 | Training, one step at a time | `Terminal` in `ui/programs.tsx`, `ui/CleanByHand.tsx` |
 | Tutorial and hints | `ui/Coach.tsx`, `ui/guide.ts` |
+| The plan, and the quality rules it took from the prompt pack | `docs/datacentre/` |
 | Playing it in a browser | `scripts/coldaisle/`: `play01`, `play01b`, `cam-check`; `hands.mjs` builds with a real mouse or finger |
 
 A device without WebGL2 cannot show the room. Only there the bench is a list (`ui/WorkDrawer.tsx`).

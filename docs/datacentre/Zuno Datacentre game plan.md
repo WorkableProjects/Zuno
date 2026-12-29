@@ -24,7 +24,7 @@ Release 0.1 is playable on `coldaisle/v1`: eras 1 and 2, from the old computer t
 - [ ] The economy: budgets for all ten eras and a simulated player are there. Eras 1 and 2 are tuned; later eras miss some targets (`economy.md`).
 - [ ] The skill tree: 193 tiles are budgeted, only the start tile is in the game.
 
-**Not started:** the loop as Dutch wants it (boxes with physics, power and network in steps, ten and more areas, everything can be moved, 100 competitors), blueprints, helpers and every other automation, used parts, overclocking, eras 3 to 10, model skills, the skill tree on screen, incidents and surges, resets, secrets, Moon and orbit.
+**Not started:** the UI revamp, the graphics overhaul, the loop as Dutch wants it (boxes with physics, power and network in steps, ten and more areas, everything can be moved, 100 competitors), blueprints, helpers and every other automation, used parts, overclocking, eras 3 to 10, model skills, the skill tree on screen, incidents and surges, resets, secrets, Moon and orbit.
 
 **Never checked:** frame rate on a real graphics card, a real phone, sound by ear, and whether ten minutes of building is fun for somebody who did not make it. That last one is the gate of 0.1.
 
@@ -553,6 +553,115 @@ One start tile and six branches of 32 tiles (193 in all). Each branch has 2 keys
 
 Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and loop seams, and listed in a credits file.
 
+## UI revamp: every screen is a thing in the room (Dec 29, 2026)
+
+Planned, not built. **The one idea:** this game has no floating panels. Every screen is an object of the workshop that you walk up to, pick up or switch on. If a page could stand in another game, it is not done.
+
+**What stays:** the actions, the numbers, the saves, the controls, one top line, no new settings, no extra step between opening the game and playing.
+
+| Screen | Today | After the revamp |
+| --- | --- | --- |
+| Home | A name plate and three buttons beside the room | **The closed garage door from outside, early in the morning.** Light comes through the gap. The name is the enamel sign above it. Continue pulls the door up and you walk in: no cut, no loading page. What you built shines through the windows |
+| Save slots | Cards in a list | Three key tags on a hook board: a picture of the room, era, money, time played. A new room is a blank tag that you write on |
+| Load, export, delete | Buttons on the card | A floppy disk goes in or comes out; delete is a shredder that has to be held |
+| Top line | Plates across the top | One slim rail: cash, tokens a second, the tightest limit. The limit is a gauge whose needle moves |
+| Limits | A side panel | The breaker panel on the wall: ten gauges, each with its cause and its fix |
+| Bench | Job bar, line, parts on the lower edge (new in 0.1) | A checklist on a clipboard that ticks itself, a parts drawer that slides out of the bench |
+| Shop | A page on the computer | A paper-like catalog on the computer: pages turn, a part can be looked at from all sides and compared with the one you have |
+| Contracts | Rows | Letters in a tray. Opening one shows workload, pay, deadline and risk; taking it is a stamp |
+| Research and skill tree | Rows, one start tile | A pinboard for projects; the hexagon map on a table you lean over |
+| Competitors | Not there | The ranking as a wall of company plates. A beaten one is unscrewed |
+| Build mode | Not there | The room from above on blueprint paper, with real things on it |
+| Trophies, tutorial, messages | Small notices | A shelf that fills up, a sticky note on the thing it is about, a label printer that prints the news |
+| Era change, contract won, plot bought | A plate that slides in | A full scene in the room, over in a few seconds, can be skipped |
+| Pause, settings, away report | Zuno's menu, a notice | The light switch by the door; a report clipped to the door when you come back |
+
+**How it moves.** In, out, on hover, on press, on change and at rest, each in the way of its material: paper slides and curls, metal clicks, a drawer has weight, a gauge swings and settles. Everyday ones are over in under half a second. Reduced motion gets the same screens without the travel. No blinking.
+
+**Rules for every screen**
+
+- The most important action is obvious; the rest can be found. Something that cannot be pressed says why, and what to do about it.
+- A buy, a contract and an upgrade show what they change **before** you say yes: money, speed, heat, power, memory, and what holds you back next.
+- Readable on a desktop, a phone both ways up and a television. Never by color alone, never on hover alone, never by sound alone.
+- Mouse, finger, keys and pad reach everything. The focus is always visible and never behind something. The words name the device in your hand.
+- Deleting, selling and resetting ask first. Pressing twice never buys twice.
+- Works in all six Zuno themes without losing its own look.
+
+- [ ] Home and save slots
+- [ ] Top line, limits, bench
+- [ ] The desk computer: shop, contracts, model, research
+- [ ] Skill tree, competitors, build mode (come with those features, in this look from the start)
+- [ ] Trophies, messages, moments, away report
+
+## Graphics overhaul: light does the work (Dec 29, 2026)
+
+Planned, not built. Dutch asked for a full overhaul, "heavily radiated". It is read here as **light that radiates**: every lamp, window, screen and hot part throws real light that bounces through the room and lands on what stands near it. Tell us if you meant something else.
+
+**Today:** one sun with one shadow, two fill lights without a source, flat materials, no reflections, no bounced light, no contact shadows.
+
+| Part | What it becomes |
+| --- | --- |
+| Daylight | Sun and sky through the window and the door, by time of day and weather. It lies on the floor, bounces up the walls and takes on their color |
+| Lamps | Each lamp is a real light with a shape, a color and a switch. Dark corners stay dark until you put one there |
+| Heat | Hot parts, coils and exhausts glow from their real temperature and warm what is near. Air shimmers above them |
+| Screens and cables | A monitor lights the desk and your hands. Light in a cable means data, and falls on the floor under it |
+| The model | The glass block shines by its real size and load: the brightest thing in the room, and it grows |
+| Shadows | Soft and wider with distance, and a dark line where a thing touches the floor, so that nothing floats |
+| Reflections | Glass, steel, enamel and wet concrete show the room around them |
+| Materials | Painted steel with worn edges, brushed aluminum, oak, cardboard, rubber, dust, scratches, fingerprints, printed labels. Each has its own surface, not only its own color |
+| Models | Every one of the 42 parts and 8 machines gets its own shape with bevels, screws, ports and stickers. A better tier is recognized without reading |
+| Air | Dust in the light, haze in cold aisles, breath in the cold room, steam at the coolers |
+| Damage | Dents, burn marks, dust and cable mess come from what really happened |
+| Camera | Slight depth of field when you lean in, gentle exposure when you come from the dark into the light |
+| Each era | A light of its own: warm garage, white closet, blue-white hall, wet green campus, reactor glow, hard sun in orbit |
+
+**It stays a daylight game.** Light always has a source you can point at. No neon room, no glow as decoration, no purple.
+
+**How, in WebGL2 without ray tracing**
+
+1. **The room itself** (walls, floor, ceiling) gets bounced light that is worked out ahead of time, per area and per time of day, and blended.
+2. **Things that can be moved** cannot have baked light: everything is movable. They take it from a grid of light probes in the room, plus a contact shadow of their own. Probes near a moved lamp or machine are refreshed one after another, never all at once.
+3. **Reflections** come from one picture of the room, taken again when something large moved, and only while nobody would notice.
+4. **On the strong steps only:** screen-space shading in corners, soft bloom on real sources, depth of field, haze.
+5. **The governor decides**, never the player. The lightest step keeps the bounced light of the room, the probes and the contact shadows: that is what makes it look right.
+
+**It must not cost frame rate.** Measured before and after on the same machine: 60 fps at 1080p on a laptop without a gaming card, at most 150 draw calls and 500K triangles, first load under 30 MB. Nothing is created per frame, nothing flickers, resolution is never lowered to pay for it. A phone draws less, but shows the same things.
+
+- [ ] Light first: one room, one lamp, one bench, old and new side by side. Dutch looks at it before anything else is made.
+- [ ] Materials and the room
+- [ ] The 42 parts and 8 machines
+- [ ] Heat, screens, the model, air and damage
+- [ ] The light of each era, as the era is built
+- [ ] Pictures of every area on desktop and phone: ten weakest things, fix the worst three, take them again
+
+## Quality rules from the prompt pack (Dec 29, 2026)
+
+Taken from Dutch's 330 phrases, kept whole in [`prompt-phrases.md`](prompt-phrases.md). These hold for every feature below. Where the pack is older than this plan, this plan wins; the differences are at the top of that file.
+
+**Before building:** say which problem of the player it solves, which decision it makes possible and how it ties into the loop. Small and finished beats large and half done.
+
+| Topic | What it has to do |
+| --- | --- |
+| Loop | One clear goal that is almost in reach, and more than one useful thing to do when money is short. No waiting without a choice |
+| Bench | A wrong part says exactly why it does not fit. A mistake costs little. Later builds are quicker, the hands-on way stays |
+| Boxes | The label tells what is in it, how heavy and how fragile. Nothing clips through a wall, nothing is lost or doubled. A calmer way of handling on slow devices |
+| Hardware | Every part has a job and a trade-off. No upgrade that never pays off, none that beats all others. Compare before buying |
+| Power, cooling, network | Capacity, draw and faults can be seen and traced. A warning always comes before damage |
+| Training | Every step has a purpose, a cost, a risk and a result. A model that does not fit in memory offers ways out |
+| Contracts | Workload, deadline, pay and risk are known before you accept. Money can be traced to where it came from |
+| Economy | Every change states the old number, the new one and what the simulator says. No `NaN`, no overflow. Offline follows the same rules as live |
+| Automation | Obeys a budget and priorities, says what it did and what it skipped, can be paused. Never spends everything |
+| Eras | A new problem each time, not only larger numbers. A reset says what is lost and what is kept |
+| Skill tree | Branches are ways to play. Every tile can be reached, every keystone costs something |
+| Tutorial and help | One idea at a time, robust when somebody goes his own way, can be looked at again |
+| Saves | Three slots that never touch each other. Export and import bring everything back. A broken file never replaces a good one. Two tabs and a changed clock cannot double or destroy anything |
+| Trophies | Conditions read the state of the game, not a click. One that waits for a later feature stays locked |
+| Sound | Levels for room, effects and music. Three to six variants for what repeats. The game can be understood without it |
+
+**Before saying "done":** compare with this plan line by line, play it as somebody who has never seen it, check mouse, finger, keys and pad, sound off and reduced motion, a save from the release before, and ten minutes of play for memory. Say what passed, what failed and what was not checked.
+
+- [ ] **Audit of 0.1 against the pack:** go through all 330 phrases, list what is missing by weight, and let Dutch pick before anything is changed. Known already: contracts and purchases do not show enough before you say yes, two tabs with the same slot were never tested, and there are no separate sound levels for this game that we have checked.
+
 ## Build plan and performance
 
 **Fits the [Zuno repo](https://github.com/WorkableProjects/Zuno):** React, TypeScript, three.js in `src/games/coldaisle/`, with `sim/`, `field3d/` and `ui/`. The sim is seeded, ticks 10 times a second and follows Zuno’s math rules. Three save slots with export. Trophies go in `trophyData.ts`. Jolt drives the boxes (planned). No subagents unless you ask.
@@ -573,10 +682,10 @@ Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and 
 | Release | Phase | Build | Gate | Done |
 | --- | --- | --- | --- | --- |
 | 0.1 | Grey slice | Server building, one limit, first contract | Building is fun for 10 minutes with plain boxes | Built. Gate open: nobody has judged the ten minutes yet |
-| 0.2 | Economy and the workshop | All limits, II, full simulator, offline. Boxes with physics, build mode, the first three areas, power and network steps 1 and 2, the ranking with the first 40 competitors | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
-| 0.3 | First act | Eras 1 to 3 final art, parts, blueprints, sound | Passes the slop review at full size | Partly: art and sound of eras 1 and 2 |
-| 0.5 | Growth | Eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text | The inline icons only |
-| 0.7 | Scale | Eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine | No |
+| 0.2 | Economy and the workshop | All limits, II, full simulator, offline. Boxes with physics, build mode, the first three areas, power and network steps 1 and 2, the ranking with the first 40 competitors. Audit against the prompt pack. The first room in the new light; home and save slots | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
+| 0.3 | First act | **Graphics overhaul and UI revamp** for everything up to era 3, parts, blueprints, sound | Passes the slop review at full size, and keeps 60 fps on your machine | Partly: art and sound of eras 1 and 2 |
+| 0.5 | Growth | In the new look from the start: eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text | The inline icons only |
+| 0.7 | Scale | In the new look from the start: eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine | No |
 | 0.9 | Beyond | Orbit, Moon, sun ring, Paradigm Shift, the last competitor and the ending | A scripted save reaches the end | No |
 | 1.0 | Completion | 200 trophies, secrets, missables, polish | Every trophy proven reachable | Trophies are written and drawn; most cannot be earned yet |
 
@@ -593,6 +702,9 @@ Typecheck and the few relevant tests run locally; CI runs the rest. Nothing merg
 
 - [x] Attach the skill tree design.
 - [ ] Screenshots or a recording of PC Simulator: its boxes, moving things, expansions, power and network.
+- [ ] "Heavily radiated": is light that radiates and bounces what you meant?
+- [ ] One or two pictures of games whose light you like.
+- [ ] May competitors sabotage, or only take customers and money?
 - [ ] Check the list of areas and their order.
 - [ ] Keep the name Cold Aisle, or pick another.
 - [ ] Confirm what `:imageGen:` should do, if it is not the inline icon described above.
