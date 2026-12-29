@@ -282,3 +282,7 @@ Typed JSON slider/toggle studios (predictable to code, endlessly customizable):
 | **Wave 3 (`0.4 → 0.7`)** | **Engines 09–11, 13–14, 18–19**: properties, leisure, fleet (cars/boats/helis), parametric Custom Designer (PCBs, consumer tech, properties), manufacturing/factories, staff 1-on-1s/firing/meetings, 2026 market (`Gemini`, `Claude`, `ChatGPT`, `Quinn`, `Mimo`, `Muse` — revenue/customers only) | Deterministic seeded rival/market tests + 41-mo depreciation + factory throughput tests |
 | **Wave 4 (`0.7 → 0.9`)** | `AgX`, `compileAsync`, KTX2 (`ETC1S`/`UASTC`), `LightProbeGridWebGL`, `InstancedMesh`, DPR clamp, `DisposableRegistry`, `webglcontextlost`; HRTF audio + `DynamicsCompressorNode`; **Engine 22** realistic storms/faults; skill trees, Pillars, 100 rivals + Final Five, Orbit/Moon/sun ring, Paradigm Shift | `≤ 100` draw calls, `≤ 500K` tris, `60 fps @ 1080p`, `< 30 MB` initial load, flat 10-min `renderer.info.memory` |
 | **Wave 5 (`0.9 → 1.0`)** | `changelog.json` notifier, **Engine 23** (350+ trophies verified reachable via scripted test save), **2.0 50-state expansion manifest** | Rule-of-3 full-size screenshot review, real GPU + real phone FPS check, audio-by-ear check, 10-min blind playtest, **Dutch's final OK** |
+
+---
+## 11. QA System
+See this issue since we want QA testers to access the game w/o others getting in -- requuires to see this issuue & the parent. https://github.com/WorkableProjects/Zuno/issues/92
