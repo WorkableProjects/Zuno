@@ -490,7 +490,10 @@ export interface ModelState {
   /** Counts up with each paradigm or renamed line. */
   family: number;
   version: number;
+  /** The model that is there and may be selling. */
   pM: number;
+  /** The size on the drawing board, when it is another one. It takes over when its training is done. */
+  designPM?: number;
   precision: Precision;
   /** Parts of II: II = size x quality x progress + research. */
   dataQuality: number;
