@@ -145,9 +145,9 @@ An earlier script tested only 40 buildings and reached the last at 172 hours. Se
 
 ## Skill tree
 
-> ⚠️ Dutch’s skill tree design was not attached and was not found in the Zuno repo. The tree below is a placeholder until it arrives. It will then be written here node by node and replace this.
+Dutch's design (Dec 28, 2026): a map of touching hexagons. Roads of upgrades wind out from one start tile in the middle. Dark tiles are for sale and show a price, lit tiles are owned, "?" tiles are not known yet, and gold tiles are groups: each one brings a new feature and opens its own smaller map of upgrades, with a badge for how many can be bought.
 
-Placeholder: one core node, six branches, 30 nodes and 2 keystones per branch (192 total). It opens in 3D as a chip die that lights up outward.
+One start tile and six branches of 32 tiles (193 in all). Each branch has 2 keystones and 3 to 5 groups; the tiles inside the groups count.
 
 | Branch | Examples | Keystones |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ Placeholder: one core node, six branches, 30 nodes and 2 keystones per branch (1
 | Business | Pricing, contracts, uptime | Free Tier: huge demand, low price / Enterprise Only |
 | Automation | Auto-buyers, blueprints, offline | Lights Out Ops / Self Improving Scheduler |
 
-- Node cost rises with distance from the core; Research points pay for it.
+- Tiles that touch are linked. Cost rises with distance from the start; Research points pay for it.
 - Keystones change how you play and have a real downside.
 - Respec is free at each release.
 - Controller and keyboard move along links; search and zoom work on phones.
@@ -440,6 +440,6 @@ Typecheck and the few relevant tests run locally; CI runs the rest. Nothing merg
 
 ## Still needed from you
 
-- [ ] Attach the skill tree design.
+- [x] Attach the skill tree design.
 - [ ] Keep the name Cold Aisle, or pick another.
 - [ ] Confirm what `:imageGen:` should do, if it is not the inline icon described above.
