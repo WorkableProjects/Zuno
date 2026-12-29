@@ -14,9 +14,11 @@ import {
 } from "lucide-react";
 
 import { helmetOf } from "./clubEmblem";
+import { COLDAISLE_EMBLEMS } from "./coldaisleEmblems";
 
 /** The picture on each trophy's cup, by trophy id. No two share one (tests/console.test.ts), so a new trophy needs a line here. */
 export const EMBLEMS: Record<string, LucideIcon> = {
+  ...COLDAISLE_EMBLEMS,
   "zuno-god": Sparkles, "first-game": Gamepad2, regular: CalendarCheck, marathon: Footprints, explorer: Compass, host: DoorOpen, builder: Hammer, stylist: Palette, "first-platinum": Award,
 
   "gridiron-td-10": Goal, "gridiron-win": Medal, "gridiron-td-50": Cog, "gridiron-comeback": Undo2, "gridiron-win-10": TrendingUp, "gridiron-dynasty": Crown, "gridiron-rookie": Clover, "gridiron-platinum": Vote,
