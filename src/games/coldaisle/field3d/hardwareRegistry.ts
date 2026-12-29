@@ -1,8 +1,11 @@
 /**
  * Instanced hardware kinds registry ready for all 40 bulk hardware kinds (4 per era).
- * One InstancedMesh per active kind; zero per-frame allocations via shared scratch matrices.
+ * Places racks neatly on the room's expansion plots using roomLayout.ts spots,
+ * exposes matching AABBs for walk collision, and allocates nothing per frame.
  */
 import * as THREE from "three";
+import type { AABB } from "./collision";
+import { hardwareSpotFor } from "./roomLayout";
 import type { HardwareId } from "../types";
 
 export interface HardwarePlacement {
@@ -26,12 +29,12 @@ interface KindSpec {
 export function specForHardwareKind(rankIndex: number): KindSpec {
   const era = Math.floor(rankIndex / 4);
   const sub = rankIndex % 4;
-  const palette = [0xd8d3c8, 0xb8c6d1, 0x3b4d5a, 0x2f3f4a, 0x4b5f6c, 0x283640, 0x607380, 0x1d2b35, 0x8ea4b5, 0xc7a37e];
+  const palette = [0x3d4f5c, 0x32424e, 0x2c3c48, 0x455663, 0x384a57, 0x283640, 0x526470, 0x1d2b35, 0x5f7382, 0x6b5a49];
   const accents = [0xb8743a, 0x2f7fd1, 0x4891d8, 0x62a4e2, 0xd49456, 0x2f7fd1, 0xe4572e, 0x7cb9f0, 0xb8743a, 0xf5f2ea];
   return {
-    width: 0.42 + sub * 0.08,
-    height: 0.42 + Math.min(era, 5) * 0.16 + sub * 0.08,
-    depth: 0.44 + (sub % 2) * 0.14,
+    width: 0.56 + sub * 0.04,
+    height: 1.15 + Math.min(era, 4) * 0.22 + sub * 0.14,
+    depth: 0.62 + (sub % 2) * 0.12,
     color: palette[era % palette.length],
     accent: accents[era % accents.length],
   };
@@ -41,34 +44,48 @@ export class HardwareRegistry {
   readonly group = new THREE.Group();
   readonly totalKinds = DEFAULT_KINDS;
   private readonly meshes = new Map<HardwareId, THREE.InstancedMesh>();
+  private readonly vents = new Map<HardwareId, THREE.InstancedMesh>();
   private readonly geometries = new Map<HardwareId, THREE.BufferGeometry>();
+  private readonly ventGeometries = new Map<HardwareId, THREE.BufferGeometry>();
   private readonly materials = new Map<HardwareId, THREE.MeshStandardMaterial>();
+  private readonly ventMat: THREE.MeshStandardMaterial;
   private readonly dummy = new THREE.Object3D();
   private readonly color = new THREE.Color();
   private readonly hotColor = new THREE.Color("#E4572E");
-  private readonly coldColor = new THREE.Color("#2F7FD1");
+  private readonly boxes: AABB[] = [];
+  private lastSignature = "";
 
-  constructor() {
+  constructor(rackFaceMap?: THREE.Texture) {
     this.group.name = "ca-hardware-instances";
+    this.ventMat = new THREE.MeshStandardMaterial({
+      color: rackFaceMap ? 0xffffff : 0x1a2730,
+      map: rackFaceMap ?? null,
+      roughness: 0.52,
+      metalness: 0.35,
+    });
   }
 
-  /** Updates instanced placements without allocating geometries on repeated calls. */
-  sync(items: readonly HardwarePlacement[]): void {
+  /** Updates instanced placements without allocating geometries on repeated calls. Returns true if layout changed. */
+  sync(items: readonly HardwarePlacement[]): boolean {
     const active = new Set<HardwareId>();
+    const nextBoxes: AABB[] = [];
     let slotCursor = 0;
+    let sig = "";
 
     items.forEach((item, idx) => {
       if (item.count <= 0) return;
+      sig += `${item.id}:${item.count}|`;
       active.add(item.id);
       let mesh = this.meshes.get(item.id);
-      if (!mesh) {
+      let vent = this.vents.get(item.id);
+      if (!mesh || !vent) {
         const spec = specForHardwareKind(idx % DEFAULT_KINDS);
         const geo = new THREE.BoxGeometry(spec.width, spec.height, spec.depth);
         geo.translate(0, spec.height / 2, 0);
         const mat = new THREE.MeshStandardMaterial({
-          color: spec.color,
-          roughness: 0.56,
-          metalness: 0.25,
+          color: 0xffffff,
+          roughness: 0.48,
+          metalness: 0.32,
         });
         mesh = new THREE.InstancedMesh(geo, mat, MAX_INSTANCES_PER_KIND);
         mesh.castShadow = true;
@@ -78,39 +95,69 @@ export class HardwareRegistry {
         this.materials.set(item.id, mat);
         this.meshes.set(item.id, mesh);
         this.group.add(mesh);
+
+        const vGeo = new THREE.PlaneGeometry(spec.width * 0.90, spec.height * 0.92);
+        vGeo.translate(0, spec.height * 0.5, spec.depth / 2 + 0.004);
+        vent = new THREE.InstancedMesh(vGeo, this.ventMat, MAX_INSTANCES_PER_KIND);
+        this.ventGeometries.set(item.id, vGeo);
+        this.vents.set(item.id, vent);
+        this.group.add(vent);
       }
 
       const shown = Math.min(item.count, MAX_INSTANCES_PER_KIND);
       const spec = specForHardwareKind(idx % DEFAULT_KINDS);
       mesh.count = shown;
+      vent.count = shown;
       for (let i = 0; i < shown; i++) {
-        const row = Math.floor(slotCursor / 5);
-        const col = slotCursor % 5;
-        // Place neatly in aisles along the right-rear expansion zone, never overlapping the hero desk.
-        const x = 1.9 + col * 0.72;
-        const z = -1.75 + row * 0.86;
-        this.dummy.position.set(x, 0, z);
-        this.dummy.rotation.set(0, 0, 0);
+        const spot = hardwareSpotFor(slotCursor);
+        this.dummy.position.set(spot.x, 0, spot.z);
+        this.dummy.rotation.set(0, spot.yaw, 0);
         this.dummy.scale.set(1, 1, 1);
         this.dummy.updateMatrix();
         mesh.setMatrixAt(i, this.dummy.matrix);
+        vent.setMatrixAt(i, this.dummy.matrix);
         this.color.setHex(spec.color);
         if (item.heat > 0.65) {
           this.color.lerp(this.hotColor, Math.min(0.45, (item.heat - 0.65) * 1.1));
-        } else {
-          this.color.lerp(this.coldColor, 0.04);
         }
         mesh.setColorAt(i, this.color);
+
+        const rot90 = Math.abs(Math.sin(spot.yaw)) > 0.5;
+        const hx = (rot90 ? spec.depth : spec.width) / 2;
+        const hz = (rot90 ? spec.width : spec.depth) / 2;
+        nextBoxes.push({
+          id: `hw-${item.id}-${i}`,
+          minX: spot.x - hx,
+          maxX: spot.x + hx,
+          minY: 0,
+          maxY: spec.height,
+          minZ: spot.z - hz,
+          maxZ: spot.z + hz,
+        });
         slotCursor++;
       }
       mesh.instanceMatrix.needsUpdate = true;
+      vent.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     });
 
-    // Hide inactive kinds cleanly (keeping pooled resources ready unless disposed).
     for (const [id, mesh] of this.meshes) {
-      if (!active.has(id)) mesh.count = 0;
+      if (!active.has(id)) {
+        mesh.count = 0;
+        const v = this.vents.get(id);
+        if (v) v.count = 0;
+      }
     }
+
+    const changed = sig !== this.lastSignature;
+    this.lastSignature = sig;
+    this.boxes.length = 0;
+    for (let i = 0; i < nextBoxes.length; i++) this.boxes.push(nextBoxes[i]);
+    return changed;
+  }
+
+  collisionBoxes(): readonly AABB[] {
+    return this.boxes;
   }
 
   kindCount(): number {
@@ -119,10 +166,16 @@ export class HardwareRegistry {
 
   dispose(): void {
     for (const mesh of this.meshes.values()) this.group.remove(mesh);
+    for (const vent of this.vents.values()) this.group.remove(vent);
     for (const geo of this.geometries.values()) geo.dispose();
+    for (const geo of this.ventGeometries.values()) geo.dispose();
     for (const mat of this.materials.values()) mat.dispose();
+    this.ventMat.dispose();
     this.meshes.clear();
+    this.vents.clear();
     this.geometries.clear();
+    this.ventGeometries.clear();
     this.materials.clear();
+    this.boxes.length = 0;
   }
 }

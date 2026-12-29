@@ -1,19 +1,38 @@
 /**
- * Cold Aisle 3D stage orchestrator implementing CaStage.
- * Manages WebGL2 renderer, daylight rig, pace governor, picking, context loss,
- * scale lifecycle, signature plot expansion, and clean disposal.
+ * Cold Aisle 3D stage orchestrator implementing CaWalkStage.
+ * Combines first-person walking (eye 1.65 m, sliding capsule collision, A* walkTo,
+ * reach prompts), elevated overview cutaway, unbroken camera transitions, station
+ * step-up framing, BenchControls drag/snap/refuse, pace governor, and clean disposal.
  */
 import * as THREE from "three";
 import type { Pulse, SimEvent, View } from "../sim/api";
-import type { ScaleId } from "../types";
-import type { CameraMove, CaStage, PickTarget, StageStats } from "./api";
+import type { PartId, ScaleId, SlotKind } from "../types";
+import type {
+  CameraMove,
+  CaWalkStage,
+  PickTarget,
+  Reach,
+  StageStats,
+  ViewMode,
+  WalkState,
+} from "./api";
 import { DioramaCamera } from "./camera";
+import { findPath, SpatialGrid, WalkController } from "./collision";
 import { HardwareRegistry } from "./hardwareRegistry";
 import { fit, Pace, ratioFor } from "./pace";
+import {
+  buildRoomBoxes,
+  EXPAND_W,
+  getRoomBounds,
+  SPAWN_POSE,
+  stationPoseFor,
+} from "./roomLayout";
 import { buildScale, type BuiltScale } from "./scales";
 import { createStageTextures, type StageTextures } from "./textures";
 
-export function createStage(): CaStage {
+const MAX_REACH_M = 3.2;
+
+export function createStage(): CaWalkStage {
   let host: HTMLElement | null = null;
   let renderer: THREE.WebGLRenderer | null = null;
   let scene: THREE.Scene | null = null;
@@ -29,16 +48,102 @@ export function createStage(): CaStage {
   let height = 1;
   let lastFrameMs = 0;
   let elapsed = 0;
-  let flow = 0.55;
+  let flowBench = 0.55;
+  let flowModel = 0.55;
   let heatShare = 0.36;
   let currentScaleId: ScaleId = "bench";
   let lastView: View | null = null;
   let screenUpdateAt = 0;
 
+  let mode: ViewMode = "walk";
+  let station: PickTarget | null = null;
+  let expanded = false;
+  let shadowDirty = true;
+  let lastReachKey = "";
+  let currentReach: Reach | null = null;
+  const reachListeners = new Set<(reach: Reach | null) => void>();
+
   const cam = new DioramaCamera();
   const pace = new Pace(0);
+  const grid = new SpatialGrid();
+  const walkCtrl = new WalkController(SPAWN_POSE.x, SPAWN_POSE.z, SPAWN_POSE.yaw, SPAWN_POSE.pitch);
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
+  const centerNdc = new THREE.Vector2(0, 0);
+  const worldPos = new THREE.Vector3();
+
+  const rebuildCollision = () => {
+    const expandX = expanded ? -EXPAND_W : 0;
+    const hwBoxes = hardware ? hardware.collisionBoxes() : [];
+    grid.rebuild(buildRoomBoxes(expandX, hwBoxes));
+  };
+  rebuildCollision();
+
+  const roomBounds = () => getRoomBounds(expanded ? -EXPAND_W : 0);
+
+  const pickKey = (t: PickTarget | null): string => {
+    if (!t) return "";
+    switch (t.kind) {
+      case "slot":
+        return `slot:${t.serverUid}:${t.slot}:${t.index}`;
+      case "cable":
+        return `cable:${t.serverUid}:${t.run}`;
+      case "server":
+        return `server:${t.serverUid}`;
+      case "powerButton":
+        return `pwr:${t.serverUid}`;
+      case "part":
+        return `part:${t.partUid}`;
+      case "hardware":
+        return `hw:${t.hardwareId}`;
+      case "plot":
+        return `plot:${t.plotId}`;
+      case "campus":
+        return `campus:${t.campusId}`;
+      case "floorCell":
+        return `cell:${t.campusId}:${t.row}:${t.cell}`;
+      case "lamp":
+        return `lamp:${t.campusId}:${t.index}`;
+      case "model":
+        return "model";
+      case "note":
+        return `note:${t.noteId}`;
+      case "secret":
+        return `secret:${t.secret}`;
+    }
+  };
+
+  const resolvePickTarget = (obj: THREE.Object3D | null): PickTarget | null => {
+    let cur = obj;
+    while (cur) {
+      if (cur.userData?.pickTarget) return cur.userData.pickTarget as PickTarget;
+      cur = cur.parent;
+    }
+    return null;
+  };
+
+  const computeReach = (): Reach | null => {
+    if (mode !== "walk" || station !== null || !activeScale?.hero) return null;
+    raycaster.setFromCamera(centerNdc, cam.camera);
+    const hits = raycaster.intersectObjects(activeScale.hero.interactables, false);
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i];
+      if (h.distance > MAX_REACH_M) break;
+      const target = resolvePickTarget(h.object);
+      if (target) return { target, distance: h.distance };
+    }
+    return null;
+  };
+
+  const updateReach = () => {
+    const next = computeReach();
+    const key = next ? pickKey(next.target) : "";
+    currentReach = next;
+    if (key !== lastReachKey) {
+      lastReachKey = key;
+      for (const fn of reachListeners) fn(next);
+    }
+  };
 
   const onLost = (e: Event) => {
     e.preventDefault();
@@ -46,7 +151,10 @@ export function createStage(): CaStage {
   };
   const onRestored = () => {
     contextLost = false;
-    if (renderer) applyStep();
+    if (renderer) {
+      applyStep();
+      shadowDirty = true;
+    }
   };
 
   const applyStep = () => {
@@ -59,7 +167,14 @@ export function createStage(): CaStage {
       sun.shadow.mapSize.set(step.shadow, step.shadow);
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
+      shadowDirty = true;
     }
+  };
+
+  const syncCutaway = () => {
+    if (!activeScale?.hero) return;
+    // Cutaway ceiling and south wall only when in overview (and not stepped into a station).
+    activeScale.hero.setCutaway(mode === "overview" && station === null);
   };
 
   const mountScale = (scaleId: ScaleId) => {
@@ -74,11 +189,31 @@ export function createStage(): CaStage {
     currentScaleId = scaleId;
     activeScale = buildScale(scaleId, textures, hardware);
     scene.add(activeScale.group);
-    cam.setHome({ target: activeScale.homeTarget, distance: activeScale.homeDistance }, activeScale.maxPan, reducedMotion);
+    cam.setHome(
+      { target: activeScale.homeTarget, distance: activeScale.homeDistance },
+      activeScale.maxPan,
+      true,
+    );
+    if (!activeScale.hero) {
+      mode = "overview";
+      station = null;
+    } else {
+      syncCutaway();
+    }
     if (lastView) {
       activeScale.hero?.setPlots(lastView.layout.plots);
       activeScale.hero?.setEraTint(lastView.era);
+      activeScale.hero?.setModelSize(lastView.model.model.pM);
+      if (lastView.bench) {
+        activeScale.hero?.bench.syncServer(
+          lastView.bench.server,
+          lastView.bench.fanLoad,
+          lastView.bench.problems,
+        );
+      }
     }
+    rebuildCollision();
+    shadowDirty = true;
   };
 
   const renderLoop = (now: number) => {
@@ -93,9 +228,67 @@ export function createStage(): CaStage {
 
     if (pace.frame(rawMs)) applyStep();
 
-    cam.update(dt, reducedMotion);
-    activeScale?.hero?.update(dt, elapsed, reducedMotion, pace.current().motes, flow, heatShare);
+    const hero = activeScale?.hero ?? null;
+    if (station !== null && hero) {
+      const pose = stationPoseFor(station);
+      cam.updateStation(
+        pose.camX,
+        pose.camY,
+        pose.camZ,
+        pose.lookX,
+        pose.lookY,
+        pose.lookZ,
+        dt,
+        reducedMotion,
+      );
+    } else if (mode === "walk" && hero) {
+      walkCtrl.update(dt, grid, roomBounds(), reducedMotion);
+      cam.updateWalk(walkCtrl.state, dt, reducedMotion);
+      updateReach();
+    } else {
+      cam.updateOverview(dt, reducedMotion);
+    }
+
+    if (hero) {
+      hero.update(dt, elapsed, reducedMotion, pace.current().motes, flowBench, flowModel, heatShare);
+      if (hero.needsShadowUpdate()) shadowDirty = true;
+    }
+
+    if (shadowDirty) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowDirty = false;
+    }
+
     renderer.render(scene, cam.camera);
+  };
+
+  const setModeImpl = (nextMode: ViewMode) => {
+    if (nextMode === "walk" && !activeScale?.hero) return;
+    if (mode === nextMode && station === null) return;
+    station = null;
+    mode = nextMode;
+    if (nextMode === "overview") {
+      walkCtrl.release();
+      updateReach();
+    }
+    syncCutaway();
+    cam.beginTransition(0.42, reducedMotion);
+  };
+
+  const stepUpImpl = (target: PickTarget | null) => {
+    if (target === null) {
+      if (station === null) return;
+      station = null;
+      syncCutaway();
+      cam.beginTransition(0.38, reducedMotion);
+      return;
+    }
+    if (!activeScale?.hero) return;
+    walkCtrl.release();
+    station = target;
+    updateReach();
+    syncCutaway();
+    cam.beginTransition(0.42, reducedMotion);
   };
 
   return {
@@ -106,7 +299,7 @@ export function createStage(): CaStage {
 
       scene = new THREE.Scene();
       scene.background = new THREE.Color("#CFD8DD");
-      scene.fog = new THREE.Fog("#CFD8DD", 20, 44);
+      scene.fog = new THREE.Fog("#CFD8DD", 18, 42);
 
       renderer = new THREE.WebGLRenderer({
         antialias: true,
@@ -115,9 +308,11 @@ export function createStage(): CaStage {
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.06;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap;
+      // Rebuild shadow map on demand only (never wastefully every frame).
+      renderer.shadowMap.autoUpdate = false;
 
       const canvas = renderer.domElement;
       canvas.className = "ca-canvas";
@@ -128,34 +323,42 @@ export function createStage(): CaStage {
       canvas.addEventListener("webglcontextrestored", onRestored);
       host.appendChild(canvas);
 
-      // Daylight rig: cool sky / warm floor bounce + one high-window directional sun + subtle copper fill.
-      const hemi = new THREE.HemisphereLight("#E8F2FA", "#C7BEB0", 0.92);
+      // Daylight rig: cool sky / warm vinyl bounce + low sun from the north window + gentle south fill.
+      const hemi = new THREE.HemisphereLight("#F2F6FA", "#E4E0D6", 1.28);
       scene.add(hemi);
 
-      sun = new THREE.DirectionalLight("#FFF3D8", 1.75);
-      sun.position.set(-4.5, 7.6, 4.2);
+      sun = new THREE.DirectionalLight("#FFF2D4", 1.65);
+      sun.position.set(-3.2, 6.8, 3.6);
       sun.castShadow = true;
       sun.shadow.camera.near = 1;
       sun.shadow.camera.far = 22;
-      sun.shadow.camera.left = -7.5;
-      sun.shadow.camera.right = 7.5;
-      sun.shadow.camera.top = 7.5;
-      sun.shadow.camera.bottom = -7.5;
-      sun.shadow.bias = -0.0006;
+      sun.shadow.camera.left = -8.5;
+      sun.shadow.camera.right = 8.5;
+      sun.shadow.camera.top = 8.5;
+      sun.shadow.camera.bottom = -8.5;
+      sun.shadow.bias = -0.0005;
       sun.shadow.normalBias = 0.025;
       scene.add(sun);
 
-      const fill = new THREE.DirectionalLight("#B7D3ED", 0.42);
-      fill.position.set(6, 3.5, 3);
+      const fill = new THREE.DirectionalLight("#C6DDF2", 0.55);
+      fill.position.set(5.5, 3.0, -4.0);
       scene.add(fill);
 
       textures = createStageTextures();
-      hardware = new HardwareRegistry();
+      hardware = new HardwareRegistry(textures.rackFace);
       cam.setAspect(width, height);
       applyStep();
       mountScale(currentScaleId);
 
-      // Expose stats helper for measurement scripts and tests
+      // Initial camera snap so frame 1 is framed cleanly at eye height (no jarring sweep from overview).
+      if (mode === "walk" && activeScale?.hero) {
+        cam.cancelTransition();
+        cam.updateWalk(walkCtrl.state, 0, true);
+      } else {
+        cam.updateOverview(0, true);
+      }
+      shadowDirty = true;
+
       (window as unknown as { __caStats?: () => StageStats }).__caStats = () => this.stats();
 
       lastFrameMs = 0;
@@ -172,9 +375,21 @@ export function createStage(): CaStage {
     setView(view: View) {
       lastView = view;
       if (view.layout.scale !== currentScaleId) mountScale(view.layout.scale);
-      hardware?.sync(view.layout.hardware);
-      activeScale?.hero?.setPlots(view.layout.plots);
-      activeScale?.hero?.setEraTint(view.era);
+      if (hardware?.sync(view.layout.hardware)) {
+        rebuildCollision();
+        shadowDirty = true;
+      }
+      const hero = activeScale?.hero;
+      if (hero) {
+        hero.setPlots(view.layout.plots);
+        hero.setEraTint(view.era);
+        hero.setModelSize(view.model.model.pM);
+        if (view.bench) {
+          hero.bench.syncServer(view.bench.server, view.bench.fanLoad, view.bench.problems);
+        } else {
+          hero.bench.syncServer(null, 0, []);
+        }
+      }
       const now = typeof performance !== "undefined" ? performance.now() : 0;
       if (textures && now - screenUpdateAt > 250) {
         screenUpdateAt = now;
@@ -189,16 +404,25 @@ export function createStage(): CaStage {
     },
 
     pulse(p: Pulse) {
-      flow = p.flow.model;
+      flowBench = p.flow.bench;
+      flowModel = p.flow.model;
       heatShare = p.heatShare;
     },
 
     event(ev: SimEvent) {
+      const hero = activeScale?.hero;
       if (ev.type === "plot") {
-        activeScale?.hero?.triggerPlotOpened(ev.plotId, reducedMotion);
-        cam.pullBack(2.6, reducedMotion);
+        expanded = true;
+        rebuildCollision();
+        hero?.triggerPlotOpened(ev.plotId, reducedMotion);
+        if (mode === "overview") cam.pullBack(2.4, reducedMotion);
+        shadowDirty = true;
       } else if (ev.type === "era") {
-        activeScale?.hero?.setEraTint(ev.era);
+        hero?.setEraTint(ev.era);
+      } else if (ev.type === "partFitted") {
+        hero?.bench.notifyFitted(ev.slot, ev.index);
+      } else if (ev.type === "refused") {
+        hero?.bench.notifyRefused();
       }
     },
 
@@ -209,16 +433,24 @@ export function createStage(): CaStage {
     focus(target: PickTarget | null) {
       if (!target) {
         activeScale?.hero?.skipPlotAnimation();
-        cam.goHome(reducedMotion);
+        if (station !== null) {
+          stepUpImpl(null);
+        } else if (mode === "overview") {
+          cam.goHome(reducedMotion);
+        }
+        return;
+      }
+      if (mode === "walk" && (target.kind === "server" || target.kind === "powerButton" || target.kind === "model")) {
+        stepUpImpl(target);
         return;
       }
       if (target.kind === "server" || target.kind === "powerButton") {
-        if (activeScale?.hero) cam.focusPoint(activeScale.hero.heroPos, 4.2, reducedMotion);
+        if (activeScale?.hero) cam.focusPoint(activeScale.hero.heroPos, 3.8, reducedMotion);
       } else if (target.kind === "model") {
-        if (activeScale?.hero) cam.focusPoint(activeScale.hero.modelPos, 4.1, reducedMotion);
+        if (activeScale?.hero) cam.focusPoint(activeScale.hero.modelPos, 3.6, reducedMotion);
       } else if (target.kind === "plot") {
-        const slot = activeScale?.hero?.plotSlots.find((s) => s.id === target.plotId);
-        if (slot) cam.focusPoint(new THREE.Vector3(slot.x, 0.2, slot.z), 6.5, reducedMotion);
+        const slot = activeScale?.hero?.plotSlots.find((s) => s.id === target.plotId || s.altId === target.plotId);
+        if (slot) cam.focusPoint(worldPos.set(slot.x, 0.2, slot.z), 5.6, reducedMotion);
       }
     },
 
@@ -227,36 +459,135 @@ export function createStage(): CaStage {
       pointerNdc.x = (x / width) * 2 - 1;
       pointerNdc.y = -(y / height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, cam.camera);
-      const hits = raycaster.intersectObjects(activeScale.group.children, true);
+      const targets = activeScale.hero ? activeScale.hero.interactables : activeScale.group.children;
+      const hits = raycaster.intersectObjects(targets, !activeScale.hero);
       for (const hit of hits) {
-        let obj: THREE.Object3D | null = hit.object;
-        while (obj) {
-          if (obj.userData?.pickTarget) return obj.userData.pickTarget as PickTarget;
-          obj = obj.parent;
+        const t = resolvePickTarget(hit.object);
+        if (t) return t;
+      }
+      // Fallback: full hierarchy search in case hardware instances were clicked.
+      if (activeScale.hero) {
+        const allHits = raycaster.intersectObjects(activeScale.group.children, true);
+        for (const hit of allHits) {
+          const t = resolvePickTarget(hit.object);
+          if (t) return t;
         }
       }
       return null;
     },
 
     orbit(dx: number, dy: number) {
-      cam.orbit(dx, dy);
+      if (mode === "overview" && station === null) cam.orbit(dx, dy);
     },
 
     pan(dx: number, dy: number) {
-      cam.pan(dx, dy);
+      if (mode === "overview" && station === null) cam.pan(dx, dy);
     },
 
     zoom(factor: number) {
-      cam.zoom(factor);
+      if (mode === "overview" && station === null) cam.zoom(factor);
     },
 
     move(move: CameraMove) {
-      cam.move(move);
+      if (mode === "overview" && station === null) {
+        cam.move(move);
+      } else if (mode === "walk" && station === null) {
+        if (move === "left") walkCtrl.look(-40, 0);
+        else if (move === "right") walkCtrl.look(40, 0);
+        else if (move === "up") walkCtrl.look(0, -24);
+        else if (move === "down") walkCtrl.look(0, 24);
+        else if (move === "home") {
+          walkCtrl.teleport(SPAWN_POSE.x, SPAWN_POSE.z, SPAWN_POSE.yaw, SPAWN_POSE.pitch);
+        }
+      }
     },
 
     setReducedMotion(on: boolean) {
       reducedMotion = on;
-      if (on) activeScale?.hero?.skipPlotAnimation();
+      if (on) {
+        activeScale?.hero?.skipPlotAnimation();
+        cam.cancelTransition();
+      }
+    },
+
+    // ── WalkControls ──
+    setMode: setModeImpl,
+
+    setStride(right: number, forward: number, run: boolean) {
+      if (station !== null && (Math.abs(right) > 0.1 || Math.abs(forward) > 0.1)) {
+        stepUpImpl(null);
+      }
+      if (mode === "walk") walkCtrl.setStride(right, forward, run);
+    },
+
+    look(dx: number, dy: number) {
+      if (mode === "walk" && station === null) walkCtrl.look(dx, dy);
+    },
+
+    reach(): Reach | null {
+      return currentReach;
+    },
+
+    stepUp: stepUpImpl,
+
+    walkTo(target: PickTarget) {
+      if (!activeScale?.hero) return;
+      const pose = stationPoseFor(target);
+      if (station !== null) station = null;
+      if (mode !== "walk") {
+        mode = "walk";
+        syncCutaway();
+        cam.beginTransition(0.36, reducedMotion);
+      }
+      const path = findPath(
+        walkCtrl.state.x,
+        walkCtrl.state.z,
+        pose.walkGoalX,
+        pose.walkGoalZ,
+        grid,
+        roomBounds(),
+      );
+      if (path.length > 0) {
+        walkCtrl.setPath(path);
+      } else {
+        walkCtrl.teleport(pose.walkGoalX, pose.walkGoalZ);
+        const yaw = Math.atan2(-(pose.lookX - pose.walkGoalX), -(pose.lookZ - pose.walkGoalZ));
+        walkCtrl.setYawPitch(yaw, -0.06);
+      }
+    },
+
+    walkState(): WalkState {
+      return {
+        mode,
+        x: walkCtrl.state.x,
+        z: walkCtrl.state.z,
+        yaw: walkCtrl.state.yaw,
+        running: walkCtrl.state.running,
+        station,
+      };
+    },
+
+    onReach(listener: (reach: Reach | null) => void): () => void {
+      reachListeners.add(listener);
+      listener(currentReach);
+      return () => {
+        reachListeners.delete(listener);
+      };
+    },
+
+    release() {
+      walkCtrl.release();
+    },
+
+    // ── BenchControls ──
+    hold(part: { uid: number; partId: PartId; slot: SlotKind }, x: number, y: number): PickTarget | null {
+      const hero = activeScale?.hero;
+      if (!hero) return null;
+      return hero.bench.hold(part, x, y, width, height, cam.camera);
+    },
+
+    drop(how: "fit" | "back") {
+      activeScale?.hero?.bench.drop(how);
     },
 
     stats(): StageStats {
@@ -273,6 +604,7 @@ export function createStage(): CaStage {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(rafId);
+      reachListeners.clear();
       const win = window as unknown as { __caStats?: () => StageStats };
       delete win.__caStats;
 

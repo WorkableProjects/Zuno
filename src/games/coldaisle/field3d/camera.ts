@@ -1,9 +1,11 @@
 /**
- * Eased tilt-diorama camera controller. Never snaps, stays above the floor,
- * and supports orbit, pan, zoom, keyboard/pad steps, and framed focus targets.
+ * Unified camera rig supporting first-person walk mode (eye 1.65 m, FOV 70),
+ * elevated diorama overview mode (closer home framing with hero/desk as subject),
+ * and smooth unbroken transitions between walk, overview, and station step-up poses.
  */
 import * as THREE from "three";
 import type { CameraMove } from "./api";
+import { DEFAULT_FOV, EYE_HEIGHT, MAX_FOV, MIN_FOV, type WalkKinematics } from "./collision";
 
 export interface CameraPose {
   target: THREE.Vector3;
@@ -14,34 +16,62 @@ export interface CameraPose {
 
 const MIN_PITCH = 0.28;
 const MAX_PITCH = 1.24;
-const MIN_DIST = 3.2;
-const MAX_DIST = 26;
+const MIN_DIST = 2.6;
+const MAX_DIST = 24;
 
 export class DioramaCamera {
-  readonly camera = new THREE.PerspectiveCamera(34, 1, 0.15, 220);
+  readonly camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.08, 220);
   readonly current: CameraPose;
   readonly goal: CameraPose;
   readonly home: CameraPose;
   private maxPan = 9;
+  private walkFov = DEFAULT_FOV;
+  private aspect = 16 / 9;
   private readonly offset = new THREE.Vector3();
+
+  // Transition state for unbroken walk <-> overview <-> station moves
+  private transition: {
+    active: boolean;
+    t: number;
+    duration: number;
+    fromPos: THREE.Vector3;
+    fromQuat: THREE.Quaternion;
+    fromFov: number;
+  } = {
+    active: false,
+    t: 0,
+    duration: 0.42,
+    fromPos: new THREE.Vector3(),
+    fromQuat: new THREE.Quaternion(),
+    fromFov: DEFAULT_FOV,
+  };
+
+  private readonly targetPos = new THREE.Vector3();
+  private readonly targetLook = new THREE.Vector3();
+  private readonly targetQuat = new THREE.Quaternion();
+  private readonly scratchMat = new THREE.Matrix4();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly walkEuler = new THREE.Euler(0, 0, 0, "YXZ");
 
   constructor() {
     this.home = {
-      target: new THREE.Vector3(0.1, 0.72, -0.1),
-      yaw: 0.68,
-      pitch: 0.60,
-      distance: 9.2,
+      target: new THREE.Vector3(-0.05, 0.85, -1.35),
+      yaw: 0.48,
+      pitch: 0.54,
+      distance: 7.4,
     };
     this.current = clonePose(this.home);
     this.goal = clonePose(this.home);
-    this.apply();
+    this.applyOverview();
+  }
+
+  setWalkFov(fov: number): void {
+    this.walkFov = Math.max(MIN_FOV, Math.min(MAX_FOV, fov));
   }
 
   setAspect(width: number, height: number): void {
-    const aspect = Math.max(0.3, width / Math.max(1, height));
-    this.camera.aspect = aspect;
-    // Slightly widen FOV on narrow upright phones so the whole desk & hero stay in frame.
-    this.camera.fov = aspect < 0.75 ? 46 : aspect < 1.1 ? 39 : 34;
+    this.aspect = Math.max(0.3, width / Math.max(1, height));
+    this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
   }
 
@@ -52,6 +82,27 @@ export class DioramaCamera {
     if (pose.distance !== undefined) this.home.distance = pose.distance;
     this.maxPan = maxPan;
     this.goHome(instant);
+  }
+
+  beginTransition(duration = 0.42, reduced = false): void {
+    if (reduced) {
+      this.transition.active = false;
+      return;
+    }
+    this.transition.active = true;
+    this.transition.t = 0;
+    this.transition.duration = Math.max(0.18, duration);
+    this.transition.fromPos.copy(this.camera.position);
+    this.transition.fromQuat.copy(this.camera.quaternion);
+    this.transition.fromFov = this.camera.fov;
+  }
+
+  isTransitioning(): boolean {
+    return this.transition.active;
+  }
+
+  cancelTransition(): void {
+    this.transition.active = false;
   }
 
   goHome(instant = false): void {
@@ -120,17 +171,94 @@ export class DioramaCamera {
     }
   }
 
-  update(dt: number, reducedMotion: boolean): void {
+  /** Updates camera for overview mode (or blending into it). */
+  updateOverview(dt: number, reducedMotion: boolean): void {
     if (reducedMotion) {
       this.snap();
+    } else {
+      const k = 1 - Math.exp(-Math.min(0.1, dt) * 8.5);
+      this.current.target.lerp(this.goal.target, k);
+      this.current.yaw += (this.goal.yaw - this.current.yaw) * k;
+      this.current.pitch += (this.goal.pitch - this.current.pitch) * k;
+      this.current.distance += (this.goal.distance - this.current.distance) * k;
+    }
+
+    const cosP = Math.cos(this.current.pitch);
+    const sinP = Math.sin(this.current.pitch);
+    const sinY = Math.sin(this.current.yaw);
+    const cosY = Math.cos(this.current.yaw);
+    const distScale = this.aspect < 0.75 ? 1.38 : 1.0;
+    this.offset.set(sinY * cosP, sinP, cosY * cosP).multiplyScalar(this.current.distance * distScale);
+    this.targetPos.copy(this.current.target).add(this.offset);
+    if (this.targetPos.y < 0.35) this.targetPos.y = 0.35;
+    this.scratchMat.lookAt(this.targetPos, this.current.target, this.up);
+    this.targetQuat.setFromRotationMatrix(this.scratchMat);
+    const goalFov = this.aspect < 0.75 ? 48 : this.aspect < 1.1 ? 42 : 36;
+    this.applyBlended(dt, goalFov, reducedMotion);
+  }
+
+  /** Updates camera for first-person walk mode (or blending into it). */
+  updateWalk(walk: WalkKinematics, dt: number, reducedMotion: boolean): void {
+    const rightX = Math.cos(walk.yaw);
+    const rightZ = -Math.sin(walk.yaw);
+    this.targetPos.set(
+      walk.x + rightX * walk.bobX,
+      EYE_HEIGHT + walk.y + walk.bobY,
+      walk.z + rightZ * walk.bobX,
+    );
+    this.walkEuler.set(walk.pitch, walk.yaw, 0, "YXZ");
+    this.targetQuat.setFromEuler(this.walkEuler);
+    const goalFov = this.aspect < 0.75 ? Math.min(84, this.walkFov + 10) : this.walkFov;
+    this.applyBlended(dt, goalFov, reducedMotion);
+  }
+
+  /** Updates camera for a stepped-up station view (bench, model, breaker, thermostat). */
+  updateStation(
+    camX: number,
+    camY: number,
+    camZ: number,
+    lookX: number,
+    lookY: number,
+    lookZ: number,
+    dt: number,
+    reducedMotion: boolean,
+  ): void {
+    this.targetLook.set(lookX, lookY, lookZ);
+    this.targetPos.set(camX, camY, camZ);
+    if (this.aspect < 0.75) {
+      // Pull portrait camera back along sightline so the full chassis/station fits with margin.
+      this.offset.subVectors(this.targetPos, this.targetLook).multiplyScalar(1.38);
+      this.targetPos.copy(this.targetLook).add(this.offset);
+    }
+    this.scratchMat.lookAt(this.targetPos, this.targetLook, this.up);
+    this.targetQuat.setFromRotationMatrix(this.scratchMat);
+    const goalFov = this.aspect < 0.75 ? 62 : this.aspect < 1.1 ? 52 : 44;
+    this.applyBlended(dt, goalFov, reducedMotion);
+  }
+
+  private applyBlended(dt: number, goalFov: number, reducedMotion: boolean): void {
+    if (reducedMotion || !this.transition.active) {
+      this.transition.active = false;
+      this.camera.position.copy(this.targetPos);
+      this.camera.quaternion.copy(this.targetQuat);
+      if (Math.abs(this.camera.fov - goalFov) > 0.05) {
+        this.camera.fov = goalFov;
+        this.camera.updateProjectionMatrix();
+      }
       return;
     }
-    const k = 1 - Math.exp(-Math.min(0.1, dt) * 8.5);
-    this.current.target.lerp(this.goal.target, k);
-    this.current.yaw += (this.goal.yaw - this.current.yaw) * k;
-    this.current.pitch += (this.goal.pitch - this.current.pitch) * k;
-    this.current.distance += (this.goal.distance - this.current.distance) * k;
-    this.apply();
+
+    this.transition.t += Math.min(0.05, dt);
+    const raw = Math.min(1, this.transition.t / this.transition.duration);
+    const eased = 1 - Math.pow(1 - raw, 3);
+    this.camera.position.lerpVectors(this.transition.fromPos, this.targetPos, eased);
+    this.camera.quaternion.slerpQuaternions(this.transition.fromQuat, this.targetQuat, eased);
+    const fov = this.transition.fromFov + (goalFov - this.transition.fromFov) * eased;
+    if (Math.abs(this.camera.fov - fov) > 0.02) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    if (raw >= 1) this.transition.active = false;
   }
 
   snap(): void {
@@ -138,21 +266,22 @@ export class DioramaCamera {
     this.current.yaw = this.goal.yaw;
     this.current.pitch = this.goal.pitch;
     this.current.distance = this.goal.distance;
-    this.apply();
+    this.applyOverview();
   }
 
   private clampGoal(): void {
     this.goal.target.x = Math.max(-this.maxPan, Math.min(this.maxPan, this.goal.target.x));
     this.goal.target.z = Math.max(-this.maxPan, Math.min(this.maxPan, this.goal.target.z));
-    this.goal.target.y = Math.max(0.1, Math.min(4.0, this.goal.target.y));
+    this.goal.target.y = Math.max(0.1, Math.min(3.0, this.goal.target.y));
   }
 
-  private apply(): void {
+  private applyOverview(): void {
     const cosP = Math.cos(this.current.pitch);
     const sinP = Math.sin(this.current.pitch);
     const sinY = Math.sin(this.current.yaw);
     const cosY = Math.cos(this.current.yaw);
-    this.offset.set(sinY * cosP, sinP, cosY * cosP).multiplyScalar(this.current.distance);
+    const distScale = this.aspect < 0.75 ? 1.38 : 1.0;
+    this.offset.set(sinY * cosP, sinP, cosY * cosP).multiplyScalar(this.current.distance * distScale);
     this.camera.position.copy(this.current.target).add(this.offset);
     if (this.camera.position.y < 0.35) this.camera.position.y = 0.35;
     this.camera.lookAt(this.current.target);

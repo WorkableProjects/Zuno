@@ -25,8 +25,8 @@ export function buildScale(scale: ScaleId, tex: StageTextures, hardware: Hardwar
       scale,
       group: hero.group,
       hero,
-      homeDistance: scale === "rack" ? 11.4 : 10.2,
-      homeTarget: new THREE.Vector3(0.05, 0.52, 0.15),
+      homeDistance: scale === "rack" ? 8.8 : 7.4,
+      homeTarget: new THREE.Vector3(-0.05, 0.85, -1.35),
       maxPan: 8,
       dispose: () => hero.dispose(),
     };
