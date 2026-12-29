@@ -1,7 +1,8 @@
 /** Field tracking: every number a replay shows has to come from the film. */
 import { describe, expect, it } from "vitest";
 import { OFF_CATALOG, DEF_CATALOG } from "../src/games/gridiron/gmPlayCatalog";
-import { ballOf, catchChance, clockAt, paces, placeOf, speedOf, tiles, trackPlay } from "../src/games/gridiron/gmTracking";
+import { comesAt, freezeAt } from "../src/games/gridiron/broadcast/segments/Gen";
+import { ballOf, catchChance, clockAt, headline, paces, placeOf, speedOf, tiles, trackPlay } from "../src/games/gridiron/gmTracking";
 import { planOf } from "../src/games/gridiron/plays/pickList";
 import { YARD } from "../src/games/gridiron/sim/physics/units";
 import { runPlay, turnLog } from "../src/games/gridiron/sim/play/run";
@@ -50,6 +51,19 @@ describe("field tracking", () => {
       const slow = p.find((x) => x.rate < 0.5);
       if (slow) expect(t.key).toBeGreaterThanOrEqual(slow.from);
     }
+  });
+  it("never shows one number twice at once: what is stamped on the picture joins the others when the stamp has gone, with time to read it", () => {
+    let seen = 0;
+    for (const { log, snap: before, los } of plays) {
+      const t = trackPlay({ log, snap: before, dir: 1, los }), end = (log.frames - 1) / log.hz, p = paces(t, end), star = headline(t), z = freezeAt(p)!;
+      if (!star) continue;
+      seen++;
+      expect(comesAt(star, p, star)).toBeGreaterThanOrEqual(z.from + z.long);
+      expect(clockAt(p, end) - comesAt(star, p, star)).toBeGreaterThan(1500);
+      expect(comesAt(star, p, null)).toBe(Math.round(clockAt(p, star.at)));
+      for (const f of tiles(t)) if (f.key !== star.key) expect(comesAt(f, p, star)).toBe(Math.round(clockAt(p, f.at)));
+    }
+    expect(seen).toBeGreaterThan(3);
   });
   it("reads the same going the other way, and measures kicks", () => {
     const inp = kick("punt", 77, 32);

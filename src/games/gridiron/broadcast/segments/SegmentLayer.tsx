@@ -33,7 +33,7 @@ import { BoothView, DraftStand, FiveStand, RatingStand, StatStand, TimeoutView }
 import { BestRoom, CoinRoom, HalfRoom, StakesRoom, StoriesRoom, ThrowsRoom } from "../hook/Scenes";
 import { SeasonDress } from "../networks/Season";
 import { Gate } from "./Gates";
-import { GenStats } from "./Gen";
+import { freezeAt, GenStats } from "./Gen";
 import { NextGen } from "./Wipes";
 import { STATION_IDS } from "../networks/stations";
 import "./segments.css";
@@ -111,12 +111,10 @@ function slowOf(d: Extract<Segment, { lane: "replay" }>): CSSProperties | null {
   return { "--from": `${Math.round(from)}ms`, "--long": `${Math.round(clockAt(d.pace, slow[slow.length - 1].to) - from)}ms` } as CSSProperties;
 }
 
-/** When the film all but stops. */
+/** When the film all but stops, and the number is stamped on it. */
 function freezeOf(d: Extract<Segment, { lane: "replay" }>): CSSProperties | null {
-  const p = d.pace.find((x) => x.rate < 0.1);
-  if (!p) return null;
-  const from = clockAt(d.pace, p.from);
-  return { "--from": `${Math.round(from)}ms`, "--long": `${Math.round(clockAt(d.pace, p.to) - from + 500)}ms` } as CSSProperties;
+  const f = d.stamp && freezeAt(d.pace);
+  return f ? { "--from": `${f.from}ms`, "--long": `${f.long}ms` } as CSSProperties : null;
 }
 
 interface Props {
@@ -152,7 +150,7 @@ export function SegmentLayer({ item, stage, theme, reduced, live = false, clear,
           {isAir(theme.tv) && !reduced && <AirReplay pack={theme.tv} />}
           <span className="rp-tag"><strong>Replay</strong><span>{d.label}</span></span>
           <span className="rp-how"><strong>{d.how}</strong>{d.facts.length > 0 && <span>{d.facts.join(", ")}</span>}</span>
-          {d.stats.length > 0 && (reduced ? <TrackTiles stats={d.stats} pace={d.pace} /> : <GenStats stats={d.stats} pace={d.pace} pack={showOf(theme)} />)}
+          {d.stats.length > 0 && (reduced ? <TrackTiles stats={d.stats} pace={d.pace} /> : <GenStats stats={d.stats} pace={d.pace} stamp={d.stamp} pack={showOf(theme)} />)}
           {!reduced && <><SeasonDress theme={theme} where="gate" />{d.stats.length > 0 && <SeasonDress theme={theme} where="gen" />}{[false, true].map((back) => <Gate key={String(back)} back={back} pack={showOf(theme)} word={d.rec.scoring && /touchdown/i.test(`${d.title ?? ""} ${d.label} ${d.how} ${d.rec.text}`) ? "Touchdown" : "Replay"} team={stage.teams[d.rec.poss]} colors={stage.colors[d.rec.poss]} />)}{ON_TV.has(theme.tv ?? "") && d.stats.length > 0 && <span className="ng-corner" aria-hidden="true"><NextGen small /></span>}</>}
           <div className="rp-wipe" aria-hidden="true"><i /><WipeArt theme={theme} />{theme.tv ? <NetMark theme={theme} /> : <LeagueMark size={150} ink="var(--flag-text)" cut="var(--flag)" />}</div>
         </div>
