@@ -1,230 +1,284 @@
-# Zuno Datacentre: game plan
+# Zuno Datacentre (Cold Aisle): Master Game Plan v1.0 Revision 5 (UNIFIED & LOCKED)
 
-Dec 29, 2026 · Dutch + Gemini (Assisted)
+**Date:** Dec 29, 2026 · **Authors:** Dutch + Gemini (Deep Research, Zero-Bug Engineering & 24-Engine Expansion)  
+**Target Repo:** `https://github.com/WorkableProjects/Zuno` (`src/games/coldaisle/`)  
+**Status:** **Unified & Execution-Ready** (`0.1` playable on `coldaisle/v1` — **do not merge any PR before 1.0, and only with Dutch's final OK**)
 
-## Agent Build Instructions (Read First)
+> **Research Scope Note:** `WorkableProjects/Zuno` and `WorkableProjects/ChemistryWorks` were not publicly reachable/indexed during external verification, so all existing repo paths and `0.1` status items below are preserved verbatim. All rendering, physics, audio, PRNG, pathfinding, electrical/cooling/network, 2026 EIA energy rates, open-source 3D asset licensing, and QA specifications are grounded in current public standards and official documentation.
 
-You are the next Claude agent working on **Zuno Datacentre (Cold Aisle)** inside the [Zuno repo](https://github.com/WorkableProjects/Zuno) (`src/games/coldaisle/`). Do not merge any PR before 1.0, and only then with Dutch's OK. There ARE reference images for certain things in the game, just based off the file name read the image when it's needed (I tried to make it as close as possible for this), in /docs/datacentre/references , they are SUPER important to see what they are for full understanding--hell, even loading them at the start is not a bad idea. Also, make gthe controls WAY BETTER - they suck ass. When purchasing manual parts, ensure that they arrive, and isnt instant to get then manual install; make the gameplay of putting in cables and hardware etc. feels good and rewarding.
+---
+
+## 0. Locked Decisions (Confirmed by Dutch — Dec 29, 2026)
+
+1. **Competitor Behavior:** **Customers & revenue competition only** (no sabotage, no DDoS, keep it realistic).
+2. **All 50 US States Relocation:** **2.0 / Expansions** feature (new locations via carry-over profile). `1.0` starts in **California** and ships the modular Expansion Manifest hook ready for all 50 states in `2.0`.
+3. **Storms & Hardware Faults:** **Realistic** frequency and causes (weather/grid surges, NEC 80% continuous breaker trips, thermal throttling, aging parts after ~41 months)—no "Cozy" mode toggle in `1.0`.
+4. **Reference Assets & Mood:** `/docs/datacentre/references/` is **authoritative and up to date**—load relevant images at the start of every wave.
+5. **Box / Moving / Expansion Feel:** No external video needed; follow the exact Jolt physics, float-upward reveal, hold-to-disassemble ring, and Optimal Position specs below.
+6. **`0.1` Baseline Priority:** Main issue in `0.1` is **basic models, flat feel, and rough edges**—Wave 2 (controls/boxes/racks/OS/tools/life) + Wave 4 (graphics/lighting/models/audio) replace every placeholder systematically while Waves 1–5 lock down zero-bug execution.
+
+---
+
+## 1. Agent Build Instructions (Read First — Claude Quick-Start)
+
+You are the next Claude agent working on **Zuno Datacentre (Cold Aisle)** inside `src/games/coldaisle/`.
+
+1. **Do not merge any PR before 1.0**, and only then with Dutch's explicit OK.
+2. **Load `/docs/datacentre/references/` early** — match filenames to the models, materials, UI, and room lighting you are touching.
+3. **Fix the controls completely:** Replace mandatory pointer-lock FPS mode with the 3-mode non-trapping control system before building new 3D content.
+4. **Shipping is real for manual parts; pre-builts are always available:** Manual parts must ship via `shippingQueue` and arrive physically (never instant teleport to hand), with rewarding tactile installation. **Pre-builts** can be bought **at any time for any reason** with zero artificial lockouts—while still obeying real power, port, cooling, and collision limits.
+5. **Two Non-Negotiable Core Laws:**
+   - **No Silent Clicks:** Every action triggers a proportional **reaction** across lighting, camera, audio, physics, diegetic UI, and staff behavior.
+   - **Zero Buggy Actions:** UI, 3D clicks, Zuno OS, held phone/tablet, and staff AI **never mutate state directly**. Every action dispatches through `sim/commands.ts` (`validate → apply → emitReaction`).
 
 ### Files to Inspect Before Writing Code
-
-* `src/games/coldaisle/sim/` — deterministic seeded simulation (ticks 10/sec, Web Worker, Zuno math rules).
-* `src/games/coldaisle/field3d/` — WebGL2/three.js scene; specifically check `roomLayout.ts` (hardcoded furniture positions must move into the save state first).
-* `src/games/coldaisle/ui/` — UI components, Zuno Home / Zuno OS shell, inline token renderer.
-* `src/games/coldaisle/trophyData.ts` — trophy definitions and emblems.
-* `economy.md` — budgets and simulator outputs across all ten eras.
-* `prompt-phrases.md` — Dutch's 330 quality phrases (audit 0.1 against this before finalizing 0.2).
+- `src/games/coldaisle/sim/` — deterministic seeded simulation (ticks 10/sec, Web Worker, Zuno math rules).
+- `src/games/coldaisle/field3d/` — WebGL2/Three.js scene; specifically `roomLayout.ts` (hardcoded furniture positions must move into the save state first).
+- `src/games/coldaisle/ui/` — UI components, Zuno Home / Zuno OS shell, inline token renderer.
+- `src/games/coldaisle/trophyData.ts` — trophy definitions and emblems.
+- `economy.md` — budgets and simulator outputs across all ten eras.
+- `prompt-phrases.md` — Dutch's 330 quality phrases (audit `0.1` against this before finalizing `0.2`).
 
 ### Hard Stop & Deferral Guardrails (For Unattended Claude Runs)
+- **No silent stubs:** If a feature requires an external asset, schema contract, or art decision not defined here (e.g., bespoke 3D held-phone hand rigs, final `ChemistryWorks` diff webhook format, or missing trophy emblem art), **stop, log a clear blocker note in `BLOCKERS.md`, and keep the feature gated off** rather than committing broken UI or fake data.
+- **Schema-first rule:** Define TypeScript interfaces and save-migration defaults inside `src/games/coldaisle/sim/schema.ts` (and each engine subfolder) before writing UI or 3D code.
+- **Backward save safety:** Any change to save JSON must include a migration path from `0.1` (`coldaisle/v1`) so existing saves load cleanly without data loss.
+- **Strict constraint enforcement:** Auto-wire, staff auto-hook, pre-builts, and Optimal Auto-Arrange may **never** bypass electrical (continuous vs. peak), Ethernet/IB port, thermal, or physical collision limits.
+- **Static changelog fallback:** Model the in-game changelog notifier on a static versioned `changelog.json` contract so offline/static builds always work independently of any `ChemistryWorks` webhook.
 
-To prevent half-wired stubs or broken schemas during autonomous runs:
+---
 
-* **No silent stubs:** If a feature requires an external asset, schema contract, or art decision not defined here (e.g., bespoke 3D held-phone hand rigs, final `ChemistryWorks` diff webhook format, or missing trophy emblem art), **stop, log a clear blocker note in `BLOCKERS.md`, and keep the feature gated off** rather than committing broken UI or fake data.
-* **Schema-first rule:** Before writing UI or 3D code for any new system (custom hardware, factories, `24U-2` racks, model families, auto-arrange toggles, state transitions), define its TypeScript interface and save-migration default inside `src/games/coldaisle/sim/schema.ts`.
-* **Backward save safety:** Any change to the save JSON must include a migration path from `0.1` (`coldaisle/v1`) so existing saves load cleanly without data loss.
-* **Strict constraint enforcement:** Auto-wire, staff auto-hook, and optimal auto-arrange may **never** bypass electrical, Ethernet, thermal, or physical collision limits.
+## 2. Where It Stands (Dec 29, 2026)
 
-### Recommended Order to Reach 1.0
-
-1. **State & Layout Migration:** Move all room/furniture positions out of `field3d/roomLayout.ts` into the save schema (`sim/schema.ts`) so build mode, moving objects, plot expansion animations, and Optimal Auto-Arrange work reliably.
-2. **Core Economy & Limits:** Finalize the simulator (`economy.md`) for eras 1–10 including expanded limits, power/network real units, upkeep, and generation locks.
-3. **Boxes, Racks (`24U` / `42U` / `24U-2`) & Strict Auto-Wire:** Upgrade Jolt physics boxes (float-upward item spawn, long-hold LMB disassemble for large boxes, flatten & recycle upgrade for small boxes). Implement real rack height/width slots (standard `24U`/`42U` 1-slot wide; `24U-2` double-wide = two `24U` racks combined in one movable unit), front-panel auto-wire/power buttons with explicit failure diagnostics, and server/GPU insertion.
-4. **3D Phone/Tablet & Zuno OS (`Zuno Home`):** Build the held 3D phone/tablet and macOS-inspired Zuno Home OS with custom company branding, logo, remote auto-wire/power panel, and installable apps.
-5. **Early Loop, Local AI, Vehicles & Day Job:** Wire up the 9-to-5 job + vehicle commute alongside early local AI bootstrapping (`Quinn`, `Mimo`, `Muse`) and company profile setup.
-6. **Staff Hierarchy & Auto-Hooking:** Build the Apple-style team hierarchy (executives, website, research, QA/revision, marketing, hardware/factory), physical walking staff, workstations, and constraint-respecting auto-install QoL for open rack/office slots.
-7. **AI Model Families & 2026 Market:** Implement model families, size/purpose tiers, brainstorming → develop → test/revise → release loop, skill biases, and the 2026 dynamic market featuring premier frontier IPs (`Gemini`, `Claude`, `ChatGPT`, plus original rivals) and local models (`Quinn`, `Mimo`, `Muse`).
-8. **Custom Hardware, Consumer Tech & Factories (Core 1.0 Endgame Loop):** Add custom AI models, custom server parts (GPUs, RAM, CPUs), consumer tech (phones, watches, earbuds, headphones, monitors, keyboards, mice), and player-owned factories with staff tasking.
-9. **Graphics Overhaul, UI Revamp & Audio:** Implement the WebGL2/Three.js lighting, instancing/LOD, and material pipeline below, environmental diegetic UI, and layered audio recordings (doors, fans, garage door, PC boot).
-10. **Skill Trees (Per Era/Tool), 100 Competitors & Pillars:** Ship multi-era/tool skill trees, the full 100-rival ladder (with story beats and final showdown), and the progressive Pillar unlock system (Research + Competitors falling).
-11. **Multi-State Transition, Changelog, Trophies & 2.0/Expansions Framework:** Implement Orbit/Moon/sun ring, Paradigm Shift, the **New State relocation transition** (e.g., starting in California and moving to a new state with a carry-over profile for expansions/2.0), `WorkableProjects/ChemistryWorks`-style in-game changelog notifier, 200+ trophies, and the modular expansion manifest.
-
-### Subhierarchy: "Go from 0.1 straight to a 1.0 release"
-
-Execute in strict vertical waves without stopping for intermediate draft demos, verifying each wave before advancing:
-
-* **Wave 1 — Foundation & Sim Lock (0.1 → 0.2)**
-  * Refactor `roomLayout.ts` → save state with undo/reset.
-  * Lock `sim/` math, big-number handling (`> 1e308`), Web Worker catch-up, offline parity, and all expanded limits.
-  * **Test:** Run economy simulator headless across all 10 eras (no dead stretches, no `NaN`/overflow).
-* **Wave 2 — Physical Workshop, Racks & OS (0.2 → 0.4)**
-  * Physics boxes (float-upward item reveal, LMB-hold disassemble, flatten/recycle), real-unit power & network chains, `24U`/`42U`/`24U-2` racks with strict auto-wire + diagnostic messages, expandable Optimal Auto-Arrange (with per-machine toggles & "Powered off" staging).
-  * Zuno OS (`Zuno Home`) desktop + held 3D phone/tablet + company profile/logo + early vehicles & 9-to-5 job + local AI bootstrap.
-  * **Test:** Unit tests for socket/watt/port constraints, failure-message output, save/load round-trip across 3 slots, and two-tab conflict safety.
-* **Wave 3 — Staff, Models, Market & Factories (0.4 → 0.7)**
-  * Staff hierarchy (execs → teams), physical AI walking, workstation assignment, strict auto-hooking.
-  * Model families (size/purpose/bias), full R&D loop, 2026 dynamic market (frontier + local IPs), random shop items, generation locks, "Upgrade All", custom hardware & consumer tech, player-owned factories.
-  * **Test:** Deterministic seeded rival & market simulation tests; verify skill/bias formulas and factory throughput.
-* **Wave 4 — Content, Visuals, Audio & Pillars (0.7 → 0.9)**
-  * Graphics overhaul (baked lightmaps, incremental probes, contact shadows, instancing/LOD, era lighting), diegetic UI revamp, layered audio cues.
-  * Multi-era/tool skill trees, Research & progressive Pillars, all 100 competitors + Final Five showdown, Orbit/Moon/sun ring, Paradigm Shift, New State transition hook.
-  * **Test:** Performance budget check (≤ 150 draw calls, ≤ 500K triangles, 60 fps target at 1080p, < 30 MB first load, flat memory over 10 min).
-* **Wave 5 — Completion, Changelog & 2.0/Expansion Hooks (0.9 → 1.0)**
-  * In-game changelog notifier (`WorkableProjects/ChemistryWorks` style), post-1.0/2.0 expansion manifest with state carry-over profile, 200+ trophies (verified reachable via scripted test save), secrets & missables.
-  * **Testing & CI Pipeline:**
-    * **Local (per commit/wave):** `tsc --noEmit` + targeted unit tests for `sim/`, unknown inline tokens (`:imageGen:` etc.), and trophy reachability.
-    * **CI (automated):** Full test suite, economy simulation soak test, bundle size check (< 30 MB initial), headless WebGL/screenshot sanity checks on desktop, phone landscape, and phone portrait.
-    * **Manual Gate Before 1.0 Merge:** Full-size screenshot review (fix worst 3 issues per pass), audio-by-ear check, real GPU/phone frame rate check, and Dutch's final OK.
-
-## Where it stands (Dec 29, 2026)
-
-Release 0.1 is playable on `coldaisle/v1`: eras 1 and 2, from the old computer to the Garage. The pull request is a draft and is not merged before 1.0.
+Release `0.1` is playable on `coldaisle/v1`: eras 1 and 2, from the old computer to the Garage. The pull request is a draft and is not merged before `1.0`.
 
 **Done**
-
-* [x] The room: walk, look, step up to the bench and sit down at the computer, with mouse, touch, keys or pad. Overview from above. A list instead of the room on devices without WebGL2.
-* [x] Building by hand: 13 jobs from the case to the power button. Parts are carried to their place, paste is rubbed on, plugs are pulled in one by one, the lid is pressed shut, the system comes from a USB stick.
-* [x] Deliveries: machines, fans and circuits come in a crate and work once they are unpacked.
-* [x] The computer on the desk: ten programs, two of them marked as coming later (Skills, Blueprints).
-* [x] Training one step at a time: size, text, cleaning by hand, training that you stop yourself, deploy.
-* [x] All ten limits, contracts, eight research projects, seven plots of floor, heat, throttling and burned parts.
-* [x] 42 parts, 8 machines, 50 library entries, the 200 trophies with a picture each. Most trophies wait for what they ask about.
-* [x] Three save slots, export, earnings while away (80%, at most 8 hours), sound from open recordings, a theme.
-* [x] A tutorial of 13 steps that is played, not read.
-* [x] The inline icons (25 of them, each with a live demo) and their dev page.
+- [x] The room: walk, look, step up to the bench and sit down at the computer, with mouse, touch, keys or pad. Overview from above. A list instead of the room on devices without WebGL2.
+- [x] Building by hand: 13 jobs from the case to the power button. Parts are carried to their place, paste is rubbed on, plugs are pulled in one by one, the lid is pressed shut, the system comes from a USB stick.
+- [x] Deliveries: machines, fans and circuits come in a crate and work once they are unpacked.
+- [x] The computer on the desk: ten programs, two of them marked as coming later (Skills, Blueprints).
+- [x] Training one step at a time: size, text, cleaning by hand, training that you stop yourself, deploy.
+- [x] All ten limits, contracts, eight research projects, seven plots of floor, heat, throttling and burned parts.
+- [x] 42 parts, 8 machines, 50 library entries, the 200 trophies with a picture each. Most trophies wait for what they ask about.
+- [x] Three save slots, export, earnings while away (80%, at most 8 hours), sound from open recordings, a theme.
+- [x] A tutorial of 13 steps that is played, not read.
+- [x] The inline icons (25 of them, each with a live demo) and their dev page.
 
 **Started**
+- [ ] The economy: budgets for all ten eras and a simulated player are there. Eras 1 and 2 are tuned; later eras miss some targets (`economy.md`).
+- [ ] The skill tree: 193 tiles are budgeted, only the start tile is in the game.
 
-* [ ] The economy: budgets for all ten eras and a simulated player are there. Eras 1 and 2 are tuned; later eras miss some targets (`economy.md`).
-* [ ] The skill tree: 193 tiles are budgeted, only the start tile is in the game.
+**Not started:** the UI revamp, the graphics overhaul, the loop as Dutch wants it (boxes with physics, power and network in real units/steps, ten and more areas, everything can be moved, 100 competitors), blueprints, staff hierarchy & automation, used parts, overclocking, eras 3 to 10, model families & biases, custom hardware/tech/factories, life needs & personal care, banking/credit/bills, sleep/time-skip, character/mirrors/cameras, properties/leisure/fleet, tools engine, tutorial ask-before-skip, multi-state 2.0 hook, vehicles & early day job, Zuno OS & 3D phone/tablet, multi-era skill trees, changelog notifier, post-1.0 expansions.
 
-**Not started:** the UI revamp, the graphics overhaul, the loop as Dutch wants it (boxes with physics, power and network in real units/steps, ten and more areas, everything can be moved, 100 competitors), blueprints, staff hierarchy & automation, used parts, overclocking, eras 3 to 10, model families & biases, custom hardware/tech/factories, New State transition, vehicles & early day job, Zuno OS & 3D phone/tablet, multi-era skill trees, changelog notifier, post-1.0 expansions.
+**Never checked:** frame rate on a real graphics card, a real phone, sound by ear, and whether ten minutes of building is fun for somebody who did not make it. That last one is the gate of `0.1`.
 
-**Never checked:** frame rate on a real graphics card, a real phone, sound by ear, and whether ten minutes of building is fun for somebody who did not make it. That last one is the gate of 0.1.
+---
 
-## Pitch and rules
+## 3. Pitch, Pillars & Reference Games
 
-**Cold Aisle** (working title) is a 3D tycoon incremental for Zuno, scoped like a $1M studio project and running entirely in the browser. You start working a regular 9-to-5 job and screwing together one local-AI computer in a garage, build custom hardware, consumer tech, and player-owned factories, and expand across states and worlds.
+**Cold Aisle** (working title) is a 3D life-sim + datacentre + tech-empire incremental for Zuno, scoped like a $1M studio project and running entirely in the browser. You start as a regular citizen working a 9-to-5 job, managing basic human needs and bills in a half-home/half-server garage, screwing together one local-AI computer—and scale into custom silicon, consumer tech, player-owned factories, skyscrapers, yachts, helicopters, and global expansion.
 
-**One-frame test:** racks glowing, cables carrying light toward one model at the centre, staff walking between workstations, and empty plots around it waiting to be bought.
+- **One-frame test:** racks glowing, cables carrying light toward one model at the centre, staff walking between workstations, and empty plots around it waiting to be bought.
+- **Roblox Reference Inspirations:**
+  - **PC Simulator:** Hands-on PC building, overclocking, server farms, dream workshop customization, trading/selling builds.
+  - **Build an AI:** Laptop → massive datacenter climb, token production/sales, RAM/PSU/cooling upgrades, model training & version rebirths, offline earnings.
+  - **Build a Phone Empire:** Garage-to-HQ arc, designing custom devices (screen size, cameras, corners, buttons, color, finish, logo), setting prices, team hiring, R&D tech unlocks (watches, earbuds, laptops, monitors), marketing launches + critic reviews.
 
-**Pillars (Progressively Unlocked)**
-
-1. **Always expanding** — from a desk and garage to offices, data centers, factories, new states, and other planets.
-2. **You build the machines** — part by part, including GPUs, custom silicon, and consumer tech.
+**Six Pillars (Progressively Unlocked)**
+1. **Always expanding** — from a garage house to offices, data centers, factories, skyscrapers, new states (2.0), and other planets.
+2. **You build the machines** — part by part, including custom GPUs, silicon, consumer tech, and custom properties.
 3. **The model visibly grows** — in size, intelligence, skills, families, and unique biases.
-4. **Research & Knowledge** — a required pillar unlocked progressively to push generations and unlock tools.
-5. **People & Hierarchy** — staff are your #1 force multiplier, from your first helper to Apple-style executive teams.
+4. **Research & Knowledge** — required pillar unlocked progressively to push generations and unlock tools.
+5. **People & Hierarchy** — staff are your #1 force multiplier, from your first helper to Apple-style executive teams with 1-on-1s and meetings.
 6. **Very long & Smooth** — 300+ hours to platinum target (not yet simulated); 60 fps at 1080p in a browser.
 
-## The loop, as Dutch wants it (Dec 29, 2026)
+---
 
-### Early Life: 9-to-5 Job, Vehicles & Local AI
+## 4. Reaction Tiers ("No Silent Clicks")
 
-* [ ] **Vehicles early in the game:** Start as a regular citizen driving to a 9-to-5 job to earn seed money while building local LLMs at home. Gradually transition full-time into your own company.
-* [ ] **Local AI bootstrap:** Early stages require running local AI (e.g., `Quinn`, `Mimo`, `Muse`) on your own PC with real GPU/VRAM limits before going independent.
-* [ ] **Company Profile & Branding (Early):** Customize your company name, appearance, state location (e.g., starting in California), and upload custom logos/items early on. Your logo appears on the **Zuno OS** desktop background and boot/launcher icon.
+| Impact Tier | Example Actions | World / Lighting / Camera | Audio & Tactile Feel | OS / Staff Reaction |
+| :--- | :--- | :--- | :--- | :--- |
+| **Micro** (Seconds) | Seat GPU/RAM/CPU, snap RJ45/power plug, flatten box, brush teeth | Magnetic spring-damped snap, 1–2 px micro-nudge, amber → green LED, cable pulse | Latch click, RJ45 *snap*, cardboard hiss, brushing Foley | Diegetic tick badge (`+120 W capacity`, `Link Up 10G`, `+10% Groomed`) |
+| **Meso** (Minutes) | Boot full `24U`/`42U`/`24U-2` rack, freight arrives, release AI model, hire/1-on-1 | Staggered rack LED wave, loading bay green, rolling door opens | Staggered fan pitch ramp, relay *thunk*, POST chime | Staff glance/nod, upbeat `#wins` ping in Zuno OS |
+| **Macro** (Hours / Eras) | Quit 9-to-5 job, buy house/skyscraper, plot expansion, factory online, launch consumer tech | Choreographed camera dolly reveal, row-by-row bay lights on | Chord swell, transformer hum, applause pulse | Company-wide Zuno OS banner, ticker spike, trophy reveal, Pillar unlocked |
+| **Dramatic Fault** (Realistic) | Thunder/storm grid surge, breaker trip, thermal throttle, burned GPU, utility shutoff | Lights flicker/dim, amber UPS emergency strips, red beacon, smoke | Heavy breaker *CLACK*, thunderclap, UPS chirp, fans 100% | Pinpointed fault badge so **recovery feels heroic** |
 
-### Boxes with physics
+---
 
-* [ ] Everything you order comes in a real box: it falls, slides, stacks and can be thrown. Weight counts, and a hard drop can damage what is in it.
-* [ ] **Float-upward item reveal:** Opening a box makes the item inside **float upwards slightly** so it is always easy to grab.
-* [ ] **Large vs. Small Boxes:** Large boxes require a **long hold press of LMB** to disassemble; smaller boxes require recycling, with an **upgrade** to **flatten and hold multiple boxes** at once.
-* [ ] Jolt physics; only nearby boxes stay awake, and out-of-reach boxes return to the door.
+## 5. Core Architecture: 24 Modular Engines & Zero-Bug Protocol
 
-### Power, Network & Strict Auto-Wire Rules
+### Directory Map (`src/games/coldaisle/sim/engines/`)
+Each engine subfolder owns `schema.ts`, `commands.ts`, `tick.ts`, `invariants.ts`, and `tests/`. Zero cross-engine global mutations.
 
-Both use **real electrical and speed units** (W, kW, MW, A, V; Mbps, Gbps, Tbps):
+```text
+src/games/coldaisle/sim/engines/
+├── 01-life-needs/           # Hydration, hunger, hygiene, sleep, stress, mood buffs
+├── 02-personal-care/        # Toothbrush, razor, shower, soap, TP, grooming income buffs
+├── 03-time-sleep/           # GTA-style sleep/time-skip, "End Day", autopilot summary
+├── 04-character/            # Gender (M/F), face/hair/eyes/skin/body, backstory, outfit
+├── 05-mirrors-cameras/      # Working mirrors (proximity-gated), phone camera, Gallery
+├── 06-banking-credit/       # Permanent bank/credit union lock, loans, cards, score 300-850
+├── 07-bills-utilities/      # Rent/mortgage, power (NEC/PUE), water, internet, trash, late fees
+├── 08-jobs-career/          # Era 1 realistic jobs, shifts, promotions, quit-day crossover
+├── 09-properties-living/    # Garage-house → condos → mansions → campus → skyscraper HQ
+├── 10-leisure-lifestyle/    # Pleasure tech, sound, decor (comfort vs. datacenter focus)
+├── 11-vehicles-fleet/       # Cars, vans, trucks, boats, helicopters, commute & hauling
+├── 12-tools-equipment/      # Flashlight, phone, tablet, dolly, pallet jack, mega forklift
+├── 13-custom-designer/      # Parametric slider/toggle studio (PCBs, phones, properties)
+├── 14-manufacturing/        # Board placement, prototyping, 3rd-party fab → player factories
+├── 15-shipping-logistics/   # Ground/Express/Freight ETAs, Jolt boxes, fragile damage
+├── 16-racks-cabling/        # 24U / 42U / 24U-2, C13/C19, NEC 80%, 3φ PDU, PUE, RoCEv2/IB XDR
+├── 17-os-devices/           # Zuno OS (Zuno Home), held 3D phone & tablet, apps
+├── 18-staff-social/         # 1-on-1 talks, hiring/firing, team meetings, org hierarchy
+├── 19-ai-models-market/     # Quinn/Mimo/Muse local → frontier families, 2026 market
+├── 20-tutorials/            # Contextual tutorials + mandatory "Ask Before Skipping" gate
+├── 21-auto-arrange/         # Optimal Position, category toggles, Powered off staging, Undo
+├── 22-world-events/         # Realistic storms, grid surges, outages, market shifts, reviews
+├── 23-trophies-progression/ # Expanded 350+ trophies, pillars, eras, secrets, stats
+└── 24-asset-attribution/    # Open-source CC0/CC-BY GLB registry, CREDITS.json, LOD caps
+```
 
-| Step | Power (Real Units) | Network (Real Units) |
-| --- | --- | --- |
-| 1 | Wall socket & power strip (1.8 kW / 15A) | Home router (1 Gbps) |
-| 2 | More circuits, larger breaker panel (10 kW) | Switch & patch panel (10 Gbps) |
-| 3 | Backup battery / UPS (50 kW) | Fibre line, rack switch (40 Gbps) |
-| 4 | Generator, three-phase power (500 kW) | Several lines, core router (100–400 Gbps) |
-| 5 | Solar & battery field (5 MW) | Own fibre between buildings (1.6 Tbps) |
-| 6 | Substation, then reactor (100 MW+) | Exchange, then satellites (100 Tbps+) |
+### Core TypeScript Contracts (`sim/commands.ts` & `sim/schema.ts`)
+```ts
+export type ImpactTier = 'micro' | 'meso' | 'macro' | 'fault';
 
-**Strict Auto-Wire & Staff Authority (Never Bypass Limits):**
+export interface CommandResult<T = void> {
+  ok: boolean;
+  reasonCode?:
+    | 'NO_FUNDS' | 'NO_POWER_PORT' | 'NO_C19_PORT' | 'NO_NET_PORT'
+    | 'BREAKER_CONT_LIMIT' | 'BREAKER_PEAK_LIMIT' | 'COLLISION'
+    | 'THERMAL_LIMIT' | 'LOCKED_ERA' | 'LOW_CREDIT_SCORE' | 'UTILITY_SHUTOFF';
+  userMessage?: string;
+  data?: T;
+  reactions: ReactionEvent[];
+}
 
-* Auto-wire buttons (on racks, PCs, Zuno OS, and 3D phone/tablet) and staff auto-hook **must never bypass cable, outlet, watt, or Ethernet port limits**.
-* The system always attempts to fit and wire valid connections first.
-* If it cannot complete a hookup, it moves the machine to the best available safe position and displays an explicit diagnostic message explaining **exact blockers**, e.g.:
-  * *"Cannot hook up server automatically: no open power port."*
-  * *"Cannot hook up server automatically: no open Ethernet port."*
-  * *"Cannot hook up server automatically: circuit limit exceeded (draw X W / limit Y W)."*
+export interface ReactionEvent {
+  tier: ImpactTier;
+  type: string;
+  targetId?: string;
+  worldPos?: [number, number, number];
+  sfx?: string;
+  badgeText?: string;
+}
 
-### Racks (`24U`, `42U`, and Double-Wide `24U-2`)
+export interface ShippingOrder {
+  id: string;
+  tier: 'ground' | 'express' | 'freight_liftgate';
+  orderedAtTick: number;
+  etaTick: number;
+  cargoWeightKg: number;
+  boxType: 'small' | 'medium' | 'large' | 'pallet';
+  fragile: boolean;
+  contents: Array<{ sku: string; qty: number; isPreBuilt?: boolean }>;
+}
+```
 
-* [ ] Players insert servers directly into racks using real height units (`24U`, `42U`).
-* [ ] **`24U-2` custom rack:** A `24U-2` is **two normal `24U` racks combined into a single movable double-wide unit** (not an offset). It holds double the U capacity (`2 × 24U`) and power/port slots, and moves/rotates as one entity.
-* [ ] **Front-panel auto-wire & power button:** Turns on all servers inside and runs strict auto-wiring to available wall power and Ethernet. Same behavior applies to PCs.
-* [ ] Inspection block shows units used, watts, outlets, ports, and link status (green/amber/red).
+### Timing, Determinism, Pathfinding & Zero-Bug QA
+- **Single Atomic Command Bus:** `validate(state, cmd) → apply(draft, cmd) → emitReaction(event)`. Full atomic rollback on failure; logs `{ seed, tick, cmd }` for exact bug reproduction.
+- **Fixed-Timestep Accumulator + Interpolation:** `10 Hz` Web Worker sim (`dt = 0.1s`) decoupled from `60–120 Hz` render loop interpolating smoothly via `alpha`. Clamp `rawDt <= 0.1s` on tab wake. Offline earnings (> 10s away): 80%, max 8 hrs.
+- **Deterministic PRNG (`Mulberry32`):** Ban `Math.random()` inside `sim/`. Store 32-bit `rngState` in save JSON.
+- **Dynamic Grid A* Pathfinding (`sim/pathfinding.ts`):** `0.25–0.30 m` 2D occupancy grid rebuilt in `< 1 ms` when furniture/racks move; anti-trap safeguard rescues enclosed staff to loading bay.
+- **Economic Anti-Soft-Lock Floor:** Players can never stall permanently at `$0`—day job shifts, spare-part recycling, and shutting down rigs always recover.
+- **Runtime Invariants (`sim/invariants.ts`):** Zero `NaN`/overflow (`> 1e308`), zero overlapping AABBs, zero orphaned cables, zero negative ports/inventory, zero stuck `shippingQueue` orders, zero out-of-bounds boxes (`y < -0.5` returns to bay).
+- **4-Layer QA Pipeline:** (1) `vitest` 100K-command fuzzing + 10-era soak; (2) Golden `0.1` (`coldaisle/v1`) save migrations; (3) `Playwright` E2E WebGL2 tests & desktop/phone screenshots; (4) Wave Exit **Rule-of-3** manual polish gate (real GPU, real phone, audio-by-ear, 10-min blind playtest).
 
-### Expandable Optimal Auto-Arrange & "Powered Off" Staging
+---
 
-Clicking **"Optimal Position"** (on plot expansion or anytime in a room/data center) arranges equipment cleanly with walkable rows (including water-cooling units paired neatly with servers) and **only runs when the user chooses**.
+## 6. Extensive Feature & Gameplay Specifications
 
-* [ ] **Per-machine & category toggles:** Players control exactly what auto-arrange may touch (e.g., toggles for *24U Racks*, *42U Racks*, *24U-2 Racks*, *Standalone PCs*, *Water Cooling Units*, *Desks/Workstations*, *Newly Ordered Hardware*).
-* [ ] **"Powered off" newly ordered list:** Machines that were just ordered/delivered appear in a concise **PCs & Servers** list marked **`Powered off`**. If toggled on and open spots exist, auto-arrange automatically places them into those open spots (respecting collision and walkway rules) before wiring is attempted.
-* [ ] **Undo / Revert:** Every auto-arrange pass supports single-click Undo so layouts can never trap the player.
+### Life Needs, Personal Care & Time Skipping (`01–03`)
+- **Needs (0–100):** **Hydration** (tap/bottled/electrolytes/espresso), **Hunger** (ramen → home-cooked → takeout → chef), **Hygiene** (shower, soap, deodorant, **toilet paper** stocked in bathroom!), **Sleep/Fatigue** (affects carry speed & drop/mistake risk).
+- **Personal Care Consumables:** Toothbrush/toothpaste, razor/shaver, face wash, shampoo, deodorant, skincare, TP (Budget / Everyday / Luxury). Freshly groomed + rested = **+5% to +20% Presentation & Negotiation Buff** on job pay/promotions, loan APRs, staff morale, pitches, and customer income.
+- **GTA-Style Sleep & Time Skip:** Sleep `1h / 4h / 8h / Next Morning / Next Delivery` with fade clock sweep, daylight shift, and wake-up summary (AI revenue, utilities, deliveries, bills, staff progress). Optional **"Let the Game Decide"** autopilot pays covered bills, consumes stocked needs, and keeps rigs thermally safe.
 
-### Zuno OS (`Zuno Home`) & 3D Held Phone/Tablet
+### Character Customization, Mirrors & Working Cameras (`04–05`)
+- **New-Save Profile:** Male/Female, name, pronouns, **company name & custom logo upload** (shown on Zuno OS, signage, products, fleet), **backstory** (*Garage Tinkerer*, *Helpdesk Tech*, *CS Dropout*, *Repair Hustler*), skin/face/eyes/hair/facial hair/makeup/body/outfits.
+- **Working Mirrors & Cameras:** Bathroom/dressing `Reflector` mirrors **active only within 3 m & facing mirror** (zero global frame cost). Handheld phone camera saves real screenshots to **Zuno OS Gallery** for marketing posts & trophies.
 
-* [ ] **Zuno OS** runs **Zuno Home**—a macOS-inspired interface based on the existing Zuno homepage UI, featuring your custom company logo on the desktop and app launcher.
-* [ ] **3D Held Phone / Tablet:** Renders in 3D in the player's hands with a live interactive screen.
-* [ ] **Remote Control Panel:** Both Zuno OS and the 3D phone/tablet allow strict auto-wiring and powering on all PCs, servers, and devices remotely (displaying exact failure reasons if a port/power cap blocks any unit).
+### Permanent Bank Lock, Credit, Loans & Bills (`06–07`)
+- **Permanent Institution Choice (Locked Whole Save):**
+  - *Community Credit Union* (lowest APR, forgiving grace period, hardware/grocery cashback)
+  - *National Megabank* (huge early credit limits, business loans, steeper APR)
+  - *Tech-First Online Bank* (highest APY, zero fees, utility/power cashback)
+  - *Startup Venture Bank* (equipment financing tied to model launches, higher dip risk)
+- **Credit Score (300–850), Cards & Loans:** Secured → Rewards → Metal cards (`> 30%` utilization warns, `> 80%` hits score); Personal, Equipment (rack collateral), Auto, Mortgage, Factory Bond loans.
+- **Recurring Bills:** Water, Electricity (`kWh × PUE × CA 19.88¢/kWh`), Internet, Rent/Mortgage, Trash, Phone, Insurance/Fuel, Payroll, Groceries/Toiletries. Escalating late notices → late fees → service throttle/shutoff.
 
-### Staff Hierarchy & Auto-Hooking
+### Realistic Early Jobs & Founder Crossover (`08`)
+- Era 1 is **job-dominated** (*Electronics Clerk*, *IT Helpdesk*, *Warehouse/Forklift Operator*, *Rideshare/Delivery Driver*, *Junior Dev*). Local AI (`Quinn`/`Mimo`/`Muse`) ramps from `10% → 40% → 75% → 120%+` of shift wage; player chooses when to quit with a Macro reaction.
 
-* [ ] Early hire in Era 1 (capped per era/generation, starting at 1 in the garage).
-* [ ] **Apple-style org hierarchy:** Executives at the top, overseeing Website, Research, QA/Revision, Marketing, and Hardware/Factory teams.
-* [ ] **Physical Presence:** Staff walk around, require workstations, gain bonuses from offices, and have short conversations/random events.
-* [ ] **Auto-hook QoL:** Staff automatically carry and hook up new servers to open rack slots (obeying the same strict outlet/Ethernet diagnostic rules).
+### Properties, Leisure Tech & Luxury Fleet (`09–11`)
+- **Properties:** Garage House (half home / half servers) → Duplex → Smart Condo (separate facility) → Office + Loft → Mansion → Industrial Campus → **Skyscraper HQ** (rooftop helipad + penthouse).
+- **Leisure & Pleasure Tech:** OLED TVs, gaming PCs, Hi-Fi speakers, acoustic panels, LEDs, art, plants, espresso bars—boost mood/rest while competing for cash, space, watts, and time.
+- **Fleet:** Starter sedan → cargo van → box truck → sports car → SUV → **Speedboat/Yacht** → **Private Helicopter** → **Executive Jet** (2.0 cross-state hook).
 
-### Custom Hardware, Consumer Tech & Factories (Core 1.0 Endgame Loop)
+### Extensive Tools Engine (`12`)
+Radial tool belt (`1–9` + scroll, in-hand animations & Foley): **Flashlight**, **Smartphone**, **Tablet**, **Screwdriver/Power Driver**, **Cable Crimper/Labeler**, **Electric Air Duster**, **Box Cutter & Flattener**, **Hand Truck/Dolly** (2–4 boxes), **Pallet Jack**, **Mega Forklift** (drivable Jolt vehicle lifting multiple boxes or `24U-2`/CDU pallets!), **Thermal Scanner**, **Multimeter/Clamp Meter**.
 
-Custom consumer tech and player-owned factories are **fully included in 1.0** as the culminating gameplay loop before relocating to a new state / 2.0:
+### Universal Custom Designer & Manufacturing (`13–14`)
+Typed JSON slider/toggle studios (predictable to code, endlessly customizable):
+- **Custom Hardware & PCBs:** GPUs, CPUs, RAM, motherboards, PSUs, coolers, full servers—place dies/VRAM/VRM/fans/RGB on valid board pads, tune clocks/voltage/cooling, inspect live watts/yield/score → order via **3rd-party fab + shipping** or **player-owned factory** → install or sell!
+- **Custom Consumer Tech:** Phones, watches, earbuds, headphones, monitors, keyboards, mice, laptops, tablets—screen/camera/corner/material/logo sliders + pricing + marketing launches + critic reviews.
+- **Custom Properties:** Sliders/toggles for W/D/height, walls, floor, windows, loading bays, solar roof, helipad, residential wing, HVAC tier (re-bakes A* nav grid deterministically).
 
-* [ ] **Custom Server Parts:** GPUs, RAM, CPUs, motherboards, and full custom servers.
-* [ ] **Custom Consumer Tech:** Phones, watches, earbuds, headphones, monitors, keyboards, and mice.
-* [ ] **Manufacturing Progression:** Start by ordering custom designs from third-party manufacturers; later build **player-owned factories** and assign staff tasks like *"Build workstations for new staff"* or fabricate/assemble consumer tech lines.
+### Staff Social, Hierarchy & Tutorials (`18, 20`)
+- **Apple-style Org Hierarchy:** Execs → Website, Research, QA/Revision, Marketing, Hardware/Factory, Support. Dynamic A* walking staff, workstations, office bonuses, strict auto-hooking.
+- **Staff Social:** **1-on-1 conversations** (workload, morale, pay, praise/coaching), **firing/layoffs/promotions** (severance + morale ripple), **team meetings** (standups, launch syncs, storm post-mortems).
+- **Tutorial Engine (`20`):** Plays contextual micro-tutorials the first time each major feature unlocks. Clicking Skip **always asks first** (*"Skip this tutorial? Replay anytime in Zuno OS → Help. New 2.0 features will still introduce themselves."*) — veteran toggle planned for `2.0`.
 
-### Multi-State Transition (End of 1.0 → Expansions / 2.0)
+---
 
-* After finishing the last era and generation, players enter a **new state** rather than starting a brand-new game from zero (e.g., starting in **California** and moving/expanding to another state).
-* Moving requires setting up a fresh location profile while carrying over eligible assets, unlocks, brand, and progress into **2.0 / post-1.0 expansions**.
+## 7. Controls, Hybrid 3D Screens, Shipping, Racks & Auto-Arrange
 
-### AI Model Families & 2026 Market (With IPs)
+- **3 Non-Trapping Camera Modes:** (1) **Walk/Carry** (`WASD` + RMB-drag look; optional `Tab` pointer-lock), (2) **Rack/Bench Focus** (smooth zoom, normal OS cursor unlocked, `Esc`/RMB exits), (3) **Overview/Build** (drag `24U`/`42U`/`24U-2`, heatmaps, Optimal Position).
+- **Tactile & Accessible:** Outline vs. pointer cursor separation (avoid 0.5–0.8 m handoff zone), hold-to-disassemble reticle ring, magnetic spring-damped snapping, motherboard bench pre-assembly, colorblind-safe catenary cables (**Green + ●**, **Amber + ▲**, **Red + ■**), mouse sensitivity, FOV (60°–100°), camera-shake slider, key remapping.
+- **Hybrid 3D Screens (`Zuno OS` & Held Phone/Tablet):** Dirty-flagged `CanvasTexture` (10–15 Hz cap, zero per-frame stalls) in Walk view; cross-fades to crisp native DOM/React overlay in Focus view. Features custom logo, Orders tracker, Remote Auto-Wire, Team Org, Gallery, Credits, `changelog.json` notifier, installable apps.
+- **Shipping & Always-On Pre-Builts:** Manual parts ship via `shippingQueue` (Ground / Express / Freight Liftgate). Pre-builts (desktops, servers, populated racks) purchasable anytime from Era 1 onward—still physically delivered to **PCs & Servers → `Powered off`** and limit-bound.
+- **Jolt Physics Boxes:** Single-threaded **`jolt-physics` WASM (~1.4 MB)** in Web Worker (no mandatory `COOP`/`COEP`; pThreads gated behind `crossOriginIsolated`). Float-upward item reveal; long-hold LMB disassemble for large boxes; flatten/stack upgrade for small boxes; wheeled vehicle controller reused for commute + Mega Forklift.
+- **EIA-310 Racks:** `24U` (600×850×1,158 mm, 123 lb empty), `42U` (600–800×1,000–1,200×2,000 mm), **`24U-2` double-wide** (two `24U` racks fused into one movable `1,200×850 mm` unit, `2×24U` slots). Front-panel strict auto-wire + diagnostics.
+- **Optimal Position (on-demand only):** Cold/hot aisles, CDUs paired beside high-density racks, **per-category toggles**, **`Powered off` staging list**, **single-click Undo**.
 
-* **Dynamic Market (Starts in 2026):** Coding models and local models dominate early demand, shifting over time.
-* **Frontier & Local IPs (Non-Commercial):** Because this game makes no money, premier frontier model families and local options are included directly:
-  * **Premier Frontier Models:** **Gemini**, **Claude** (e.g., 5.6 family: Opus, Sonnet, Haiku), **ChatGPT**, plus additional frontier/original rival families.
-  * **Local Models:** **`Quinn`**, **`Mimo`**, **`Muse`** (runnable on player hardware in early eras).
-* **Model Families & Purposes:** Grouped by family with size tiers (small/medium/large), purposes (internal testing, marketing, info, public API), non-inference market spend, and full **brainstorm → develop → test/revise → release** loop.
-* **Model Bias:** Emerges from training data, research choices, and build configuration (e.g., coding specialist, data specialist, design/all-rounder).
-* **Formula:** Intelligence Index (II) = $10 \times \log_{10}(1 + \text{pM}) \times \text{data quality} (0.5\text{ to }1.5) \times \text{training progress} (0\text{ to }1) + \text{research points}$.
+---
 
-## Graphics Overhaul: WebGL2 / Three.js Engineering Spec
+## 8. Power, Cooling, Network & AI Market (Real 2026 Specs)
 
-To deliver **light-driven daylight realism** at **60 fps / 1080p** within **≤ 150 draw calls** and **≤ 500K triangles**:
+- **Electrical Power (NEC 80% Continuous Load):** `15A/120V` = **1,440 W safe continuous / 1,800 W peak trip**. 3φ PDU formula: $I = \frac{\text{kW} \times 1000}{\sqrt{3} \times V \times \text{PF}}$ ($\text{PF} \approx 0.90\text{–}0.95$, 80% derated):
+  - Step 1: Wall socket (`15A/120V`, **1.44 kW cont.** / 1.8 kW peak, NEMA 5-15P)
+  - Step 2: Dedicated panel (`20A/120V` **1.92 kW** → `208V 3φ 20A` **5.7 kW**, L15-20P)
+  - Step 3: Rack PDUs + UPS (`208V 3φ 30–50A`, **8.6–14.4 kW/rack**, 50 kW UPS, C13/C19)
+  - Step 4: High-density 3φ + Gen (`208V 60A` / `415V Wye 30A`, **17.3 kW/rack**, 500 kW+ backup, IEC 60309 A+B)
+  - Step 5: Solar & battery field (**5 MW**) · Step 6: Substation → SMR/Reactor (**100 MW+**)
+- **Cooling & PUE (`totalFacilityWatts = itWatts × PUE`; Uptime Institute 2026 avg PUE 1.52, modal rack 7.8 kW, server lifespan ~41 mo):**
+  - Room Air (**1.60–1.85**, 3–8 kW) → Aisle Containment + CRAC (**1.35–1.52**, 14–17 kW critical / ~40 kW max) → **RDHx** (**1.28–1.38**, ~80 kW) → **D2C Liquid** (**~1.25**, 60–130 kW) → **Immersion** (**1.05–1.15**, fanless).
+- **Network & AI Fabrics:** `1G` → `10G` → `40G` → **`400G/800G` RoCEv2** (~5–10 μs typical / 1–2 μs RDMA, inference/cloud) → **`400G–1.6T` InfiniBand NDR/XDR** (< 2 μs typical / 0.5–1.0 μs RDMA, SHARP collectives for giant LLM training) → `1.6T → 100 Tbps+` global fibre/satellites.
+- **Strict Auto-Wire Diagnostics:** Never bypass limits—exact error strings (*"no open power port (requires C19)"*, *"no open Ethernet/IB port"*, *"continuous circuit limit exceeded: draw X W / safe limit Y W; peak trip Z W"*).
+- **AI Model Families & 2026 Market:** Starts in **2026**; frontier IPs (**Gemini**, **Claude** 5.6 family, **ChatGPT** + original rivals) and local models (**`Quinn`**, **`Mimo`**, **`Muse`**). Brainstorm → develop → test/revise → release loop with emergent bias.
+  $$\text{II} = 10 \times \log_{10}(1 + \text{pM}) \times \text{data quality}_{(0.5\text{–}1.5)} \times \text{training progress}_{(0\text{–}1)} + \text{research points}$$
+- **2.0 Expansion Hook (All 50 US States):** Starts in **California** (2026 EIA avg **19.88¢/kWh**; U.S. avg **8.89¢/kWh**). Modular carry-over profile unlocks all 50 states in `2.0` (e.g., New Mexico **5.41¢**, Texas **6.65¢**, Virginia **10.08¢**, Hawaii **37.26¢**).
 
-* **No shadow-casting point lights in gameplay:** Point lights cost 6 shadow passes each and blow the frame budget. Use **1 directional sun shadow map** (cascaded or tightly fitted to the active room) plus baked room lightmaps.
-* **Baked Room Lightmaps + Incremental Probes:** Static walls, floor, and ceiling use pre-baked bounced light per area and time-of-day. Movable objects (racks, PCs, desks, boxes, staff) sample a sparse **3D light-probe grid** refreshed *round-robin* (1–2 probes per frame max, never all at once) plus cheap projected **contact shadow decals** beneath each footprint.
-* **Single Environment Reflection Cubemap:** Capture 1 room cubemap and only re-bake when a major architectural change or plot expansion occurs.
-* **Instancing & LOD Strategy:**
-  * Use `InstancedMesh` for repeated server blades, drives, fans, outlets, cable clips, and floor tiles.
-  * **3-tier LOD:** *Near (< 4 m)* shows screws, plug collars, labels, and port LEDs; *Mid (4–12 m)* merges small hardware into textured bevel boxes; *Far (> 12 m)* uses low-poly rack silhouettes with emissive data-flow strips.
-* **Materials & Damage:** Shared PBR texture atlas (painted steel with worn edges, brushed aluminum, oak, cardboard, rubber) paired with shader-driven dirt/dust, heat glow, and burn decals driven directly from simulation state.
-* **Performance Governor:** Automatically toggles post-processing (SSAO, soft bloom, subtle DoF, cold-aisle haze) while preserving baked light, probes, and contact shadows on low-end GPUs.
+---
 
-## In-Game Changelog (`ChemistryWorks` Style)
+## 9. Graphics, Audio, Open-Source Assets & Save Protection
 
-* [ ] Notify players inside Zuno OS / the game whenever a new update is pushed, surfacing exact changes modeled on `WorkableProjects/ChemistryWorks`.
+- **WebGL2 / Three.js Budget:** **60 fps / 1080p**, **≤ 100 draw calls**, **≤ 500K triangles**, **< 30 MB first load**, flat 10-min memory.
+- **Lighting & Shaders:** **`THREE.AgXToneMapping`** locked early (`EffectComposer` + `OutputPass`); **fixed light counts** (unused at `intensity = 0`) + `await renderer.compileAsync(model, camera, scene)` pre-warming; 1 directional sun shadow map; baked **`uv1`** (`channel = 1`, `flipY = false`) lightmaps; built-in **`LightProbeGridWebGL`** (`Data3DTexture`, round-robin 1–2 probes/frame); 1 cubemap; contact shadows.
+- **Textures, Batching & Stability:** KTX2 **`ETC1S`** (albedo) vs. **`UASTC`** (normals/lightmaps); **`InstancedMesh`** over `BatchedMesh` for repeated parts; 3-tier LOD; `setPixelRatio(Math.min(dpr, 2))` + Performance Governor; **`DisposableRegistry`** (free geometries/materials/textures); **`webglcontextlost`/`webglcontextrestored`** recovery.
+- **Web Audio API:** First-gesture unlock, master **`DynamicsCompressorNode`** limiter, smooth `AudioParam` ramps, **`PannerNode` (HRTF)** spatial audio, procedural RPM/temp fan curves, layered Foley.
+- **Open-Source 3D Assets (`24-asset-attribution`):** **Poly Haven (`CC0`)**, **Kenney (`CC0`)**, **Sketchfab (`CC0`/`CC-BY` filtered)** converted to GLB/KTX2 with automated **`CREDITS.json`** displayed in Zuno OS → About & Credits.
+- **Save Safety:** **`Web Locks API`** (`navigator.locks.request("coldaisle-slot-{n}", { mode: "exclusive", ifAvailable: true })`) + **`BroadcastChannel`** conflict banner + 3 rolling backup slots + JSON export + big-number type past `1e308`.
 
-## 200+ Trophies (Looks, UI, Tokens & Sound Additions)
+---
 
-All 200 original trophies remain intact, expanded with dedicated categories for:
+## 10. 350+ Trophies & Execution Waves (`0.1 → 1.0`)
 
-* **Looks:** Custom company logo applied, optimal room layout arranged, custom-lit era room, clean `24U-2` rack showcase.
-* **UI:** First Zuno OS app installed, 3D phone/tablet remote auto-wire used, first "Upgrade All" click, Changelog read.
-* **Tokens:** Trigger every inline capability demo (`:imageGen:`, `:speech:`, `:video:`, `:reason:`, `:agent:`, `:gpu:`, `:heat:`, `:power:`).
-* **Sound:** Experience full dynamic audio set (garage door opening, PC boot chime, fan ramp-up, relay click, vehicle commute).
+- **Trophies:** Keep all **200 original trophies** + **150+ new trophies**: Life & Personal Care (25+), Banking & Bills (25+), Jobs & Transition (15+), Properties/Fleet/Leisure (25+), Custom Designer/Tech Empire (30+), Tools/Staff/Meetings (20+), Looks/UI/Tokens (`:imageGen:`, `:speech:`, `:video:`, `:reason:`, `:agent:`, `:gpu:`, `:heat:`, `:power:`)/Sound/Realism (20+).
+- **In-Game Changelog:** Static `changelog.json` notifier inside Zuno OS (modeled on `ChemistryWorks` UX).
 
-## Build Plan & Performance Budget
-
-* **Browser only:** Static files on Zuno, WebGL2, < 30 MB first load (later eras & expansions lazy-loaded), flat memory over 10 minutes, big-number type past `1e308`.
-* **Still needed from you:**
-  * [ ] Short recording of PC Simulator's boxes, moving things, and expanding.
-  * [ ] One or two pictures of games whose light you like.
-  * [ ] Confirm whether competitors may sabotage or only take customers and money.
-  * [ ] Finalize the state list for the post-1.0 relocation transition (starting in California).
+| Wave | Scope & Engines | Hard Exit Gate (Do Not Advance Until Green) |
+| :--- | :--- | :--- |
+| **Wave 1 (`0.1 → 0.2`)** | Move `roomLayout.ts` → `sim/schema.ts`; build `commands.ts`, `invariants.ts`, `rng.ts` (`Mulberry32`), `pathfinding.ts`; scaffold all **24 engine folders**; lock NEC/PDU/PUE/shipping/bank math; audit `prompt-phrases.md` | Golden `0.1` saves migrate cleanly + 100K-command fuzz test + 10-era soak (zero `NaN`/dead stretches) |
+| **Wave 2 (`0.2 → 0.4`)** | Open-source CC0/CC-BY pipeline + `CREDITS.json`; replace basic `0.1` models via `/docs/datacentre/references/`; **Engines 01–08, 12, 15–17, 20–21**; 3-mode controls, hybrid 3D OS screens, Jolt Worker boxes, Pre-Builts, `24U`/`42U`/`24U-2`, strict auto-wire | Power/port/PUE/banking unit tests + `Web Locks` two-tab test + Playwright E2E core loop pass |
+| **Wave 3 (`0.4 → 0.7`)** | **Engines 09–11, 13–14, 18–19**: properties, leisure, fleet (cars/boats/helis), parametric Custom Designer (PCBs, consumer tech, properties), manufacturing/factories, staff 1-on-1s/firing/meetings, 2026 market (`Gemini`, `Claude`, `ChatGPT`, `Quinn`, `Mimo`, `Muse` — revenue/customers only) | Deterministic seeded rival/market tests + 41-mo depreciation + factory throughput tests |
+| **Wave 4 (`0.7 → 0.9`)** | `AgX`, `compileAsync`, KTX2 (`ETC1S`/`UASTC`), `LightProbeGridWebGL`, `InstancedMesh`, DPR clamp, `DisposableRegistry`, `webglcontextlost`; HRTF audio + `DynamicsCompressorNode`; **Engine 22** realistic storms/faults; skill trees, Pillars, 100 rivals + Final Five, Orbit/Moon/sun ring, Paradigm Shift | `≤ 100` draw calls, `≤ 500K` tris, `60 fps @ 1080p`, `< 30 MB` initial load, flat 10-min `renderer.info.memory` |
+| **Wave 5 (`0.9 → 1.0`)** | `changelog.json` notifier, **Engine 23** (350+ trophies verified reachable via scripted test save), **2.0 50-state expansion manifest** | Rule-of-3 full-size screenshot review, real GPU + real phone FPS check, audio-by-ear check, 10-min blind playtest, **Dutch's final OK** |
