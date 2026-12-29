@@ -1,6 +1,7 @@
 /**
  * Slide-out rack drawers: the Ten Limits breakdown and the Bench / Room inspector.
  */
+import type { ReactNode } from "react";
 import type { View } from "../sim/api";
 import type { LimitId } from "../types";
 import { LIMIT_META } from "./fixtures";
@@ -14,15 +15,18 @@ const ORDER: readonly LimitId[] = [
 export function LimitsDrawer({
   open,
   view,
+  helper,
   onClose,
 }: {
   open: boolean;
   view: View;
+  helper: ReactNode;
   onClose: () => void;
 }) {
   const n = view.settings.notation;
   return (
     <Drawer open={open} title="Ten limits" subtitle="The tightest bar holds back the whole room." onClose={onClose}>
+      {helper}
       <div className="ca-limits-list">
         {ORDER.map((id) => {
           const lim = view.limits[id];

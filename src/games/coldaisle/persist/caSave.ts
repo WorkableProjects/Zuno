@@ -10,17 +10,16 @@
 import { CURRENT_SCHEMA_VERSION } from "../../../game-files/schema/common";
 import { COLDAISLE_SAVE_VERSION, COLDAISLE_TYPE, checkColdAisleSave } from "../../../game-files/schema/coldaisle";
 import { validateGameFileText } from "../../../game-files/schema/validateGameFile";
-import { LIMIT, rngState } from "../sim/math";
-import type {
-  AutomationState,
+import { LIMIT } from "../sim/math";
+import { act, createState } from "../sim";
+import { PARTS } from "../data";
+import type { PartDef, SlotKind,
   EraId,
   FeatBest,
   FeatCounter,
   GameState,
   MissableId,
-  MissableState,
   SkillId,
-  SkillLevel,
   StepId,
 } from "../types";
 
@@ -91,87 +90,37 @@ function isQuota(e: unknown): boolean {
   return !!x && (x.name === "QuotaExceededError" || x.name === "NS_ERROR_DOM_QUOTA_REACHED" || x.code === 22 || x.code === 1014);
 }
 
-/** Creates a valid default GameState shell (until the sim module supplies createState). */
+/** New-save defaults come from the simulation so counters and starting state stay honest. */
 export function defaultGameState(seed = 104729, modelName = "Bench-1"): GameState {
-  const skills = Object.fromEntries(SKILL_IDS.map((id) => [id, 0 as SkillLevel])) as Record<SkillId, SkillLevel>;
-  const automation = Object.fromEntries(
-    STEP_IDS.map((id) => [id, { unlocked: false, on: false } as AutomationState]),
-  ) as Record<StepId, AutomationState>;
-  const count = Object.fromEntries(FEAT_COUNTERS.map((k) => [k, 0])) as Record<FeatCounter, number>;
-  const best = Object.fromEntries(FEAT_BESTS.map((k) => [k, 0])) as Record<FeatBest, number>;
-  const missables = Object.fromEntries(MISSABLE_IDS.map((k) => [k, "open" as MissableState])) as Record<MissableId, MissableState>;
+  const state = createState(seed);
+  state.model.name = modelName;
+  return state;
+}
 
-  return {
-    version: 1,
-    seed: seed >>> 0,
-    rng: rngState(seed),
-    clock: { tick: 0, playedS: 0, day: 0.36, days: 0 },
-    era: 1,
-    money: 250,
-    researchPoints: 0,
-    lifetime: { tokens: 0, money: 250, requestsServed: 0, requestsRejected: 0, dataTB: 0, contractsDone: 0 },
-    nextUid: 1,
-    inventory: [],
-    usedMarket: [],
-    servers: [],
-    benchUid: null,
-    blueprints: [],
-    fleet: [],
-    hardware: {},
-    plots: ["desk-0"],
-    campuses: [{ id: "spare-room", containedAisles: 0, coolantLoops: 0, fibreRacks: 0, floor: [1], lamps: ["dot"] }],
-    power: { sources: { circuit: 1 }, storedJ: 0, outageS: 0 },
-    cooling: { units: { fan: 1 }, roomC: 22 },
-    datasets: [],
-    model: {
-      name: modelName,
-      family: 1,
-      version: 1,
-      pM: 1,
-      precision: 16,
-      dataQuality: 0.5,
-      progress: 0,
-      researchII: 0,
-      skills,
-      targetSkills: ["chat"],
-      tuning: { helpfulness: 0.5, honesty: 0.5, caution: 0.5, warmth: 0.5 },
-      contextTokens: 256,
-      personality: "plain",
-      firstWords: null,
-      deployed: false,
-      safetyTested: false,
-    },
-    training: null,
-    market: { price: 0.02, demand: 0.4, queue: 0, offers: [], active: [], rivalII: 1.5, answer: null },
-    trust: { score: 65, uptime: 1 },
-    incidents: [],
-    surge: null,
-    surgeInS: 90,
-    forecast: null,
-    automation,
-    tree: { owned: ["start"], respecReady: false },
-    features: [],
-    research: [],
-    resets: { weights: 0, patents: 0, insights: 0, releases: 0, relaunches: 0, paradigms: 0, families: 0 },
-    story: { choices: {}, loanOwed: 0, firstCustomer: null, finished: false },
-    secrets: { notes: [], codex: [], watchingS: null },
-    feats: {
-      count,
-      best: { ...best, era: 1, plots: 1, campuses: 1, pM: 1 },
-      bestPue: null,
-      streakS: { highUtil: 0, fiveNines: 0 },
-      bestSkill: { ...skills },
-      flags: {},
-      missables,
-      eraAtS: { 1: 0 },
-      partsOwned: [],
-      visited: [],
-      gallery: [],
-    },
-    carried: { finishedBefore: false, trophies: [] },
-    offline: { last: null },
-    settings: { notation: "short", confirmResets: true },
+/** A new room: an old computer waits on the bench with everything in it but its memory stick, which lies beside it. */
+export function newGameState(seed = 104729, modelName = "Bench-1"): GameState {
+  const state = defaultGameState(seed, modelName);
+  const cheapest = (slot: SlotKind, ok: (p: PartDef) => boolean = () => true) => PARTS.filter((p) => p.era === 1 && p.slot === slot && ok(p)).sort((a, b) => a.price - b.price)[0];
+  const board = cheapest("board");
+  const gives = (def: PartDef) => {
+    const uid = state.nextUid++;
+    state.inventory.push({ uid, partId: def.id, wear: 0, used: true, locked: false, fake: false, ransomware: false, burned: false });
+    return uid;
   };
+  act(state, { type: "newServer" });
+  const uid = state.benchUid!;
+  const parts = [cheapest("chassis"), board, cheapest("processor", (p) => p.slot === "processor" && board.slot === "board" && p.socket === board.socket), cheapest("cooler"), cheapest("drive"), cheapest("psu"), cheapest("cable")];
+  for (const def of parts) act(state, { type: "fitPart", serverUid: uid, partUid: gives(def) });
+  act(state, { type: "paste", serverUid: uid, quality: 0.6 });
+  const server = state.servers.find((s) => s.uid === uid)!;
+  server.name = "Old computer";
+  for (const run of ["boardPower", "cpuPower", "drivePower", "driveData", "frontPanel"] as const) act(state, { type: "cable", serverUid: uid, run, plugged: true, route: "tidy" });
+  server.systemInstalled = true;
+  gives(cheapest("memory", (p) => p.slot === "memory" && board.slot === "board" && p.memoryGen === board.memoryGen));
+  // Nothing of this was done by the player.
+  state.feats = createState(seed).feats;
+  state.settings.tutorial = 0;
+  return state;
 }
 
 function openDb(): Promise<IDBDatabase | null> {

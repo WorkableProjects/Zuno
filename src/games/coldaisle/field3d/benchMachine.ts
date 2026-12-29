@@ -558,6 +558,17 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
   let targetClosedAngle = 0; // 0 = closed upright, -1.68 = swung open flat in front
   let closedAngle = 0;
   let shadowDirty = false;
+  /** Parts on their way into the case: from in front of it to where they belong. */
+  const homes = new Map<THREE.Object3D, THREE.Vector3>();
+  const seating: { part: THREE.Object3D; t: number }[] = [];
+  let shownFor: number | null = null;
+  const seat = (part: THREE.Object3D, show: boolean, server: number) => {
+    if (show && !part.visible && shownFor === server && !heldMesh.visible) {
+      if (!homes.has(part)) homes.set(part, part.position.clone());
+      seating.push({ part, t: 0 });
+    }
+    part.visible = show;
+  };
   let lastProblems: readonly BootCode[] = [];
   let heldSlot: SlotKind | null = null;
   let heldTargetLocal = new THREE.Vector3();
@@ -608,11 +619,11 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       powered = server.powered && server.lastBoot === "ok";
       targetClosedAngle = server.closed ? 0 : -1.68;
 
-      boardGroup.visible = !!server.slots.board;
-      cpuGroup.visible = !!server.slots.processor;
-      coolerGroup.visible = !!server.slots.cooler;
-      psuGroup.visible = !!server.slots.psu;
-      nicGroup.visible = !!server.slots.network;
+      seat(boardGroup, !!server.slots.board, server.uid);
+      seat(cpuGroup, !!server.slots.processor, server.uid);
+      seat(coolerGroup, !!server.slots.cooler, server.uid);
+      seat(psuGroup, !!server.slots.psu, server.uid);
+      seat(nicGroup, !!server.slots.network, server.uid);
 
       pasteDisc.visible = server.paste !== null && !!server.slots.processor;
       if (pasteDisc.visible) {
@@ -621,14 +632,15 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       }
 
       memSlots.forEach((m, i) => {
-        m.visible = !!server.slots.memory[i];
+        seat(m, !!server.slots.memory[i], server.uid);
       });
       gpuSlots.forEach((g, i) => {
-        g.visible = !!server.slots.accelerator[i];
+        seat(g, !!server.slots.accelerator[i], server.uid);
       });
       driveSlots.forEach((d, i) => {
-        d.visible = !!server.slots.drive[i];
+        seat(d, !!server.slots.drive[i], server.uid);
       });
+      shownFor = server.uid;
 
       const hasHarness = !!server.slots.cable;
       for (const run of ALL_RUNS) {
@@ -660,6 +672,16 @@ export function buildBenchMachine(tex: StageTextures, serverUid = 1): BenchMachi
       if (Math.abs(diff) > 0.002) {
         closedAngle += reduced ? diff : diff * Math.min(1, dt * 8.5);
         coverPivot.rotation.x = -closedAngle;
+        shadowDirty = true;
+      }
+
+      for (let i = seating.length - 1; i >= 0; i--) {
+        const s = seating[i], home = homes.get(s.part)!;
+        s.t = reduced ? 1 : Math.min(1, s.t + dt / 0.36);
+        // In front of the slot first, then straight in.
+        const down = 1 - Math.pow(1 - Math.min(1, s.t / 0.6), 3), push = Math.max(0, (s.t - 0.5) / 0.5);
+        s.part.position.set(home.x, home.y + 0.2 * (1 - down), home.z + 0.2 * (1 - push * push));
+        if (s.t >= 1) { s.part.position.copy(home); seating.splice(i, 1); }
         shadowDirty = true;
       }
 

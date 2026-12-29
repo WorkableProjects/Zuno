@@ -55,7 +55,8 @@ export function computeLimits(
       cap: input.bandwidth,
     },
     data: {
-      used: plannedData,
+      // Text only holds a model back that is drawn or being trained.
+      used: state.training || state.model.designPM !== undefined ? plannedData : 0,
       cap: input.dataTB,
     },
     power: {

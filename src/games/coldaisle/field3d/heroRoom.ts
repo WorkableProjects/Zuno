@@ -37,6 +37,9 @@ import {
 } from "./roomLayout";
 import type { StageTextures } from "./textures";
 import type { PlotId } from "../types";
+import { PLOT_BY_ID } from "../data";
+
+export const MONITOR_GLASS = { w: 0.48, h: 0.3 } as const;
 
 export interface PlotSlot {
   id: PlotId;
@@ -52,6 +55,8 @@ export interface HeroRoom {
   bench: BenchMachine;
   heroPos: THREE.Vector3;
   modelPos: THREE.Vector3;
+  /** The glass of the desk monitor, MONITOR_GLASS wide and high. */
+  monitor: THREE.Mesh;
   plotSlots: PlotSlot[];
   interactables: THREE.Object3D[];
   update: (
@@ -718,7 +723,7 @@ export function buildHeroRoom(tex: StageTextures, hardware: HardwareRegistry): H
   monBody.castShadow = true;
   pickable(monBody, { kind: "secret", secret: "oldLaptop" });
   deskGroup.add(monBody);
-  const monScreen = new THREE.Mesh(trackG(new THREE.PlaneGeometry(0.48, 0.30)), matScreen);
+  const monScreen = new THREE.Mesh(trackG(new THREE.PlaneGeometry(MONITOR_GLASS.w, MONITOR_GLASS.h)), matScreen);
   monScreen.position.set(-0.08, DESK_POS.h + 0.275, 0.072);
   pickable(monScreen, { kind: "model" });
   deskGroup.add(monScreen);
@@ -887,7 +892,7 @@ export function buildHeroRoom(tex: StageTextures, hardware: HardwareRegistry): H
 
   // ── Copper & Paper-White Floor Plot Tape (never cold/hot colors!) ──
   const plotSlots: PlotSlot[] = PLOT_LAYOUTS.map((p) => {
-    const tapeTex = tex.makePlotTape(p.label, p.price);
+    const tapeTex = tex.makePlotTape(p.label, PLOT_BY_ID.get(p.id)?.price ?? 0);
     const mat = trackM(
       new THREE.MeshBasicMaterial({
         map: tapeTex,
@@ -941,6 +946,7 @@ export function buildHeroRoom(tex: StageTextures, hardware: HardwareRegistry): H
     bench,
     heroPos,
     modelPos,
+    monitor: monScreen,
     plotSlots,
     interactables,
 
@@ -960,7 +966,7 @@ export function buildHeroRoom(tex: StageTextures, hardware: HardwareRegistry): H
       for (const slot of plotSlots) {
         const match = plots.find((p) => p.id === slot.id || p.id === slot.altId);
         slot.owned = match?.owned ?? false;
-        slot.mesh.visible = !slot.owned;
+        slot.mesh.visible = !slot.owned && (match?.open ?? false);
       }
     },
 

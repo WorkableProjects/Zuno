@@ -27,7 +27,7 @@ const scale = (params.get("scale") ?? "bench") as ScaleId;
 const view = params.get("view");
 const initialScreen = view === "slots" ? "slots" : view === "title" ? "title" : "game";
 const drawer = params.get("drawer");
-const initialDrawer = drawer === "limits" ? "limits" : drawer === "bench" ? "bench" : "none";
+const initialDrawer = drawer === "limits" ? "limits" : drawer === "bench" ? "work" : "none";
 
 createRoot(document.getElementById("root")!).render(
   <ColdAislePlay

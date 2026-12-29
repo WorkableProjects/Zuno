@@ -15,6 +15,7 @@ import { companyNow } from "./company";
 import { buyHardwareAction } from "./fleet";
 import { syncFeats } from "./feats";
 import { offline } from "./offline";
+import { isPolite } from "../data/talk";
 
 export const createState: CreateState = newState;
 const reject = (reason: import("./api").ReasonCode): { result: ActionResult; events: import("./api").SimEvent[] } => ({ result: { ok: false, reason }, events: [{ type: "refused", reason }] });
@@ -54,12 +55,13 @@ function act(s: GameState, action: Action) {
     case "buyPlot": {const p=PLOTS.find(x=>x.id===action.plotId);if(!p)return reject("unknown");if(s.plots.includes(p.id))return reject("owned");if(p.needs&&!s.plots.includes(p.needs))return reject("needsFirst");if(s.money<p.price)return reject("money");s.money-=p.price;s.plots.push(p.id);s.feats.best.plots=s.plots.length;events.push({type:"plot",plotId:p.id});return ok;}
     case "buildPower": { const b=POWER[action.kind]; if(b.era>s.era)return reject("era"); const owned=s.power.sources[action.kind]??0; const n=action.amount==="max"?Math.min(100,Math.floor(s.money/Math.max(1,b.baseCost))):action.amount; if(n<1)return reject("money"); const cost=plantCost(b,owned,n); if(cost>s.money)return reject("money");s.money-=cost;s.power.sources[action.kind]=owned+n;events.push({type:"bought",what:"power",id:action.kind,count:n});return ok; }
     case "buildCooling": { const b=COOLING[action.kind]; if(b.era>s.era)return reject("era"); const owned=s.cooling.units[action.kind]??0; const n=action.amount==="max"?Math.min(100,Math.floor(s.money/Math.max(1,b.baseCost))):action.amount; if(n<1)return reject("money"); const cost=plantCost(b,owned,n); if(cost>s.money)return reject("money");s.money-=cost;s.cooling.units[action.kind]=owned+n;events.push({type:"bought",what:"cooling",id:action.kind,count:n});return ok; }
-    case "research": {const r=RESEARCH.find(x=>x.id===action.id);if(!r)return reject("unknown");if(s.research.includes(r.id))return reject("owned");if(s.researchPoints<r.cost)return reject("locked");s.researchPoints-=r.cost;s.research.push(r.id);return ok;}
+    case "research": {const r=RESEARCH.find(x=>x.id===action.id);if(!r)return reject("unknown");if(s.research.includes(r.id))return reject("owned");if(r.era>s.era)return reject("era");if(!r.needs.every(n=>s.research.includes(n)))return reject("needsFirst");if(s.researchPoints<r.cost)return reject("research");s.researchPoints-=r.cost;s.research.push(r.id);events.push({type:"bought",what:"research",id:r.id,count:1});return ok;}
     case "benchmark": {return reject("locked");}
     case "setComputeShare": return setComputeShareAction(s, action.share);
     case "wake": {offline(s,action.offlineSeconds);return ok;}
     case "settings": {s.settings={...s.settings,...action.settings};return ok;}
-    case "trophiesKnown": case "readFirstWords": case "watchModel": case "talk": return ok;
+    case "trophiesKnown": case "readFirstWords": case "watchModel": return ok;
+    case "talk": { if (isPolite(action.text)) s.feats.count.politeWords++; return ok; }
     case "inspectUsed": case "reportFake": case "buyUsed": case "unlockPart": case "scrapPart": case "overclock": case "removeMalware": case "saveBlueprint": case "deleteBlueprint": case "stamp": case "upgradeFleet": case "linkFibre": case "arrangeRack": case "setLamp": case "openCampus": case "checkpoint": case "recoverTraining": case "tune": case "safetyTest": case "quantize": case "distill": case "flagAnswer": case "fixIncident": case "surgeServe": case "forecast": case "useFeedback": case "buyNode": case "respec": case "reset": case "automate": case "choose": case "watchDenoise": case "keepImage": case "visit": case "secret": case "thermostat": case "decodeSignal": case "findNote": case "readCodex": return reject("locked");
   }
   const impossible: never = action; return impossible;
@@ -78,6 +80,8 @@ function step(s: GameState) {
   company = companyNow(s);
   stepServing(s, 0.1, company.serving, company.facility.powerFactor);
   stepContracts(s, 0.1, company.serving.servingTF, company.effects, company.ii, events);
+  // Somebody has to be running something before there is anything to learn from it.
+  if (s.model.deployed) s.researchPoints += company.researchRate * 0.1;
   checkEraAdvance(s, company.effects, events);
   if (s.era >= 2) fillContractOffers(s);
   syncFeats(s, company.ii, company.serving.utilisation, company.facility.pue, company.facility.heatW, 0.1, events);

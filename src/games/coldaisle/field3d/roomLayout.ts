@@ -43,7 +43,6 @@ export interface PlotLayout {
   readonly id: PlotId;
   readonly altId: PlotId;
   readonly label: string;
-  readonly price: number;
   readonly x: number;
   readonly z: number;
   readonly sizeX: number;
@@ -51,9 +50,9 @@ export interface PlotLayout {
 }
 
 export const PLOT_LAYOUTS: readonly PlotLayout[] = [
-  { id: "plot-1", altId: "plot-east", label: "PLOT 1", price: 180, x: 2.25, z: 0.15, sizeX: 1.65, sizeZ: 1.65 },
-  { id: "plot-2", altId: "plot-south", label: "PLOT 2", price: 240, x: -1.15, z: 0.72, sizeX: 1.9, sizeZ: 1.5 },
-  { id: "plot-3", altId: "plot-se", label: "PLOT 3", price: 360, x: 2.25, z: 1.95, sizeX: 1.65, sizeZ: 1.2 },
+  { id: "plot-1", altId: "plot-east", label: "PLOT 1", x: 2.25, z: 0.15, sizeX: 1.65, sizeZ: 1.65 },
+  { id: "plot-2", altId: "plot-south", label: "PLOT 2", x: -1.15, z: 0.72, sizeX: 1.9, sizeZ: 1.5 },
+  { id: "plot-3", altId: "plot-se", label: "PLOT 3", x: 2.25, z: 1.95, sizeX: 1.65, sizeZ: 1.2 },
 ];
 
 export interface HardwareSpot {

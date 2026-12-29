@@ -17,7 +17,7 @@ import {
   writeSave,
   type SlotInfo,
   type StoredSave,
-  defaultGameState,
+  newGameState,
 } from "../persist/caSave";
 import { formatDuration, formatMoney } from "./format";
 import { LabelPlate } from "./primitives";
@@ -45,7 +45,7 @@ export function TitleScreen({
       <div className="ca-title-plate-wrap">
         <LabelPlate tone="ink" className="ca-title-plate">
           <h1 className="ca-title-wordmark">Cold Aisle</h1>
-          <p className="ca-title-sub">Daylight machine room · Desk to sun ring</p>
+          <p className="ca-title-sub">Build a server by hand. Grow a model.</p>
         </LabelPlate>
       </div>
 
@@ -100,7 +100,7 @@ export function SlotPicker({
       slot,
       updatedAt: Date.now(),
       label: `Room ${slot}`,
-      state: defaultGameState(104729 + slot * 97, `Bench-${slot}`),
+      state: newGameState(104729 + slot * 97, `Bench-${slot}`),
     };
     await writeSave(record);
     onPlay(record, []);
@@ -153,8 +153,8 @@ export function SlotPicker({
         {SLOTS.map((slot, i) => {
           const info = slots?.[i] ?? null;
           return (
-            <section key={slot} className="ca-slot" aria-label={`Slot ${slot}`}>
-              <div className="ca-slot-top">
+            <section key={slot} className="ca-save" aria-label={`Slot ${slot}`}>
+              <div className="ca-save-top">
                 <span>Slot {slot}</span>
                 {info && !info.corrupt && <span>Era {info.era}</span>}
               </div>
@@ -165,8 +165,8 @@ export function SlotPicker({
                 info.corrupt ? (
                   <>
                     <h3>Unreadable save</h3>
-                    <p className="ca-slot-err">{info.corrupt}</p>
-                    <div className="ca-slot-actions">
+                    <p className="ca-save-err">{info.corrupt}</p>
+                    <div className="ca-save-actions">
                       <button
                         type="button"
                         className="ca-btn ca-btn-compact"
@@ -199,7 +199,7 @@ export function SlotPicker({
                 ) : (
                   <>
                     <h3>{info.label}</h3>
-                    <dl className="ca-slot-meta">
+                    <dl className="ca-save-meta">
                       <div>
                         <dt>Cash</dt>
                         <dd>{formatMoney(info.money)}</dd>
@@ -213,7 +213,7 @@ export function SlotPicker({
                         <dd>{formatDuration(info.playedS)}</dd>
                       </div>
                     </dl>
-                    <div className="ca-slot-actions">
+                    <div className="ca-save-actions">
                       {incoming ? (
                         <button type="button" className="ca-btn ca-btn-primary ca-btn-compact" onClick={() => void placeIncoming(slot)}>
                           Replace
@@ -256,7 +256,7 @@ export function SlotPicker({
               ) : (
                 <>
                   <h3 className="ca-muted">Empty</h3>
-                  <div className="ca-slot-actions">
+                  <div className="ca-save-actions">
                     {incoming ? (
                       <button type="button" className="ca-btn ca-btn-primary ca-btn-compact" onClick={() => void placeIncoming(slot)}>
                         Place file
@@ -286,7 +286,7 @@ export function SlotPicker({
         })}
       </div>
 
-      <div className="ca-slot-footer">
+      <div className="ca-save-footer">
         <button
           type="button"
           className="ca-btn"

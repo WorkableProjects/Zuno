@@ -8,6 +8,8 @@ import { computeEffects } from "./effects";
 import { hardwareTotals } from "./fleet";
 import { iiToSell } from "../economy/eras";
 import { totalDataTB } from "./data";
+import { mulOf } from "../economy/effects";
+import { researchPerS } from "../economy/progress";
 
 /** One consistent set of live company metrics for simulation and presentation. */
 export function companyNow(state: GameState) {
@@ -25,8 +27,9 @@ export function companyNow(state: GameState) {
   };
   const facility = facilityMetrics(state, effects, raw.watts);
   const computeTF = raw.computeTF * facility.powerFactor;
-  const trainTF = raw.trainTF * facility.powerFactor;
+  const trainTF = raw.trainTF * facility.powerFactor * mulOf(effects, "trainSpeed");
   const ii = currentII(state, effects);
+  const researchRate = researchPerS(ii, mulOf(effects, "researchRate"));
   const serving = servingMetrics(state, effects, computeTF, raw.bandwidth, ii, facility.runningCostShare);
   const limits = computeLimits(state, {
     ii,
@@ -45,5 +48,5 @@ export function companyNow(state: GameState) {
     spaceUsed: raw.space,
     spaceCap: facility.spaceCap,
   });
-  return { effects, servers, hardware, raw, facility, computeTF, trainTF, ii, serving, limits };
+  return { researchRate, effects, servers, hardware, raw, facility, computeTF, trainTF, ii, serving, limits };
 }

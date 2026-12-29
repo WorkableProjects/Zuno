@@ -222,10 +222,11 @@ export class DioramaCamera {
     lookZ: number,
     dt: number,
     reducedMotion: boolean,
+    exact = false,
   ): void {
     this.targetLook.set(lookX, lookY, lookZ);
     this.targetPos.set(camX, camY, camZ);
-    if (this.aspect < 0.75) {
+    if (this.aspect < 0.75 && !exact) {
       // Pull portrait camera back along sightline so the full chassis/station fits with margin.
       this.offset.subVectors(this.targetPos, this.targetLook).multiplyScalar(1.38);
       this.targetPos.copy(this.targetLook).add(this.offset);

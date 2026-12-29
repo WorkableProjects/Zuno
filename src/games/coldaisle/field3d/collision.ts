@@ -448,6 +448,8 @@ export class WalkController {
   private strideForward = 0;
   private strideRun = false;
   private path: Vec2[] = [];
+  /** Faces where it walks, until the player looks somewhere else. */
+  private steers = true;
   private lookSensitivity = 0.0024;
   private invertY = false;
 
@@ -484,6 +486,7 @@ export class WalkController {
   }
 
   look(dx: number, dy: number): void {
+    if (dx || dy) this.steers = false;
     this.state.yaw -= dx * this.lookSensitivity;
     const sign = this.invertY ? 1 : -1;
     this.state.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, this.state.pitch + dy * this.lookSensitivity * sign));
@@ -496,6 +499,7 @@ export class WalkController {
 
   setPath(waypoints: Vec2[]): void {
     this.path = waypoints.slice();
+    this.steers = true;
   }
 
   clearPath(): void {
@@ -560,7 +564,7 @@ export class WalkController {
         // Gently face walking direction while auto-walking.
         const desiredYaw = Math.atan2(-dx, -dz);
         const diff = wrapAngle(desiredYaw - this.state.yaw);
-        this.state.yaw += diff * Math.min(1, safeDt * 6.5);
+        if (this.steers) this.state.yaw += diff * Math.min(1, safeDt * 6.5);
       }
     }
 

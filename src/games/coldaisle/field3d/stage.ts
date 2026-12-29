@@ -27,10 +27,17 @@ import {
   SPAWN_POSE,
   stationPoseFor,
 } from "./roomLayout";
+import { MONITOR_GLASS } from "./heroRoom";
 import { buildScale, type BuiltScale } from "./scales";
 import { createStageTextures, type StageTextures } from "./textures";
 
 const MAX_REACH_M = 3.2;
+
+/** Room for the top line and the lower edge around the monitor somebody sits at, in pixels. */
+const DESK_TOP = 70, DESK_LOW = 18, BEZEL = 0.92;
+const isDesk = (t: PickTarget | null) => t?.kind === "secret" && t.secret === "oldLaptop";
+
+const NEAR_AIMS = [[0, -0.3], [0, -0.6], [-0.3, -0.3], [0.3, -0.3]].map(([x, y]) => new THREE.Vector2(x, y));
 
 export function createStage(): CaWalkStage {
   let host: HTMLElement | null = null;
@@ -71,6 +78,13 @@ export function createStage(): CaWalkStage {
   const pointerNdc = new THREE.Vector2();
   const centerNdc = new THREE.Vector2(0, 0);
   const worldPos = new THREE.Vector3();
+
+  const arrowGeo = new THREE.ConeGeometry(0.09, 0.2, 4), arrowMat = new THREE.MeshStandardMaterial({ color: "#B8743A", emissive: "#B8743A", emissiveIntensity: 0.35, roughness: 0.5 });
+  const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+  arrow.visible = false;
+  // On its point.
+  arrowGeo.rotateX(Math.PI);
+  let arrowY = 0;
 
   const rebuildCollision = () => {
     const expandX = expanded ? -EXPAND_W : 0;
@@ -122,9 +136,21 @@ export function createStage(): CaWalkStage {
     return null;
   };
 
+  /** Somebody at a bench looks over it: below and beside the middle a station counts too, a trinket does not. */
   const computeReach = (): Reach | null => {
     if (mode !== "walk" || station !== null || !activeScale?.hero) return null;
-    raycaster.setFromCamera(centerNdc, cam.camera);
+    const straight = reachAlong(centerNdc);
+    if (straight) return straight;
+    for (const aim of NEAR_AIMS) {
+      const near = reachAlong(aim);
+      if (near && (near.target.kind === "model" || "serverUid" in near.target)) return near;
+    }
+    return null;
+  };
+
+  const reachAlong = (ndc: THREE.Vector2): Reach | null => {
+    if (!activeScale?.hero) return null;
+    raycaster.setFromCamera(ndc, cam.camera);
     const hits = raycaster.intersectObjects(activeScale.hero.interactables, false);
     for (let i = 0; i < hits.length; i++) {
       const h = hits[i];
@@ -133,6 +159,14 @@ export function createStage(): CaWalkStage {
       if (target) return { target, distance: h.distance };
     }
     return null;
+  };
+
+  /** Sits so close that the glass of the monitor fills the picture under the top line. */
+  const deskView = () => {
+    const aspect = width / height, tan = Math.tan(((aspect < 0.75 ? 62 : aspect < 1.1 ? 52 : 44) * Math.PI) / 360);
+    const share = Math.min(((height - DESK_TOP - DESK_LOW) / height) * BEZEL, ((width - 24) / width) * BEZEL * aspect * (MONITOR_GLASS.h / MONITOR_GLASS.w));
+    const seen = MONITOR_GLASS.h / share;
+    return { distance: seen / (2 * tan), up: ((DESK_TOP - DESK_LOW) / 2 / height) * seen, share };
   };
 
   const updateReach = () => {
@@ -229,7 +263,15 @@ export function createStage(): CaWalkStage {
     if (pace.frame(rawMs)) applyStep();
 
     const hero = activeScale?.hero ?? null;
-    if (station !== null && hero) {
+    if (arrow.visible) {
+      arrow.position.y = arrowY + (reducedMotion ? 0 : Math.sin(elapsed * 3) * 0.07);
+      if (!reducedMotion) arrow.rotation.y += dt * 1.4;
+    }
+    if (hardware?.update(dt, reducedMotion)) shadowDirty = true;
+    if (station !== null && hero && isDesk(station)) {
+      const at = hero.monitor.getWorldPosition(worldPos), desk = deskView();
+      cam.updateStation(at.x, at.y + desk.up, at.z + desk.distance, at.x, at.y + desk.up, at.z, dt, reducedMotion, true);
+    } else if (station !== null && hero) {
       const pose = stationPoseFor(station);
       cam.updateStation(
         pose.camX,
@@ -343,6 +385,7 @@ export function createStage(): CaWalkStage {
       const fill = new THREE.DirectionalLight("#C6DDF2", 0.55);
       fill.position.set(5.5, 3.0, -4.0);
       scene.add(fill);
+      scene.add(arrow);
 
       textures = createStageTextures();
       hardware = new HardwareRegistry(textures.rackFace);
@@ -381,6 +424,12 @@ export function createStage(): CaWalkStage {
       }
       const hero = activeScale?.hero;
       if (hero) {
+        // A saved room that was made larger is larger from the start.
+        if (!expanded && view.layout.plots.some((p) => p.owned)) {
+          expanded = true;
+          hero.triggerPlotOpened(undefined, true);
+          rebuildCollision();
+        }
         hero.setPlots(view.layout.plots);
         hero.setEraTint(view.era);
         hero.setModelSize(view.model.model.pM);
@@ -528,6 +577,20 @@ export function createStage(): CaWalkStage {
       return currentReach;
     },
 
+    screenRect() {
+      if (!activeScale?.hero) return null;
+      const { share } = deskView(), h = share * height, w = h * (MONITOR_GLASS.w / MONITOR_GLASS.h);
+      if (w < 720 || h < 420) return null;
+      return { left: (width - w) / 2, top: (height - h + DESK_TOP - DESK_LOW) / 2, width: w, height: h };
+    },
+
+    mark(place) {
+      arrow.visible = !!place && !!activeScale?.hero;
+      if (!place || !activeScale?.hero) return;
+      if (place === "desk") activeScale.hero.monitor.getWorldPosition(arrow.position); else arrow.position.copy(activeScale.hero.heroPos);
+      arrowY = arrow.position.y + (place === "desk" ? 0.5 : 0.62);
+    },
+
     stepUp: stepUpImpl,
 
     walkTo(target: PickTarget) {
@@ -562,6 +625,7 @@ export function createStage(): CaWalkStage {
         x: walkCtrl.state.x,
         z: walkCtrl.state.z,
         yaw: walkCtrl.state.yaw,
+        pitch: walkCtrl.state.pitch,
         running: walkCtrl.state.running,
         station,
       };
@@ -603,6 +667,8 @@ export function createStage(): CaWalkStage {
     dispose() {
       if (disposed) return;
       disposed = true;
+      arrowGeo.dispose();
+      arrowMat.dispose();
       cancelAnimationFrame(rafId);
       reachListeners.clear();
       const win = window as unknown as { __caStats?: () => StageStats };

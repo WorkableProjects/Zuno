@@ -665,6 +665,8 @@ export interface OfflineReport {
 export interface SaveSettings {
   notation: "short" | "scientific";
   confirmResets: boolean;
+  /** Next step of the tutorial; missing (older saves) or past the last one means it is over. */
+  tutorial?: number;
 }
 
 export interface GameState {

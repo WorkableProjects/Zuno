@@ -2,8 +2,9 @@
  * Cold Aisle UI material primitives: enamelled equipment labels with corner screws,
  * rolling meter digits, analog dials, sliding rack drawers, build trays, part cards, and toast rail.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { isReducedMotion } from "../../../lib/reducedMotion";
 
 /** Corner screw decorative SVG shared by enamel plates and drawers. */
 function Screw() {
@@ -129,6 +130,18 @@ export function Dial({
   );
 }
 
+/** Keeps a panel for the time it needs to leave. */
+export function useLeaving(open: boolean, ms: number): { here: boolean; leaving: boolean } {
+  const [here, setHere] = useState(open);
+  if (open && !here) setHere(true);
+  useEffect(() => {
+    if (open || !here) return;
+    const id = window.setTimeout(() => setHere(false), isReducedMotion() ? 0 : ms);
+    return () => window.clearTimeout(id);
+  }, [open, here, ms]);
+  return { here: here || open, leaving: here && !open };
+}
+
 /** Rack drawer that slides along rails from the right edge. */
 export function Drawer({
   open,
@@ -144,13 +157,16 @@ export function Drawer({
   children: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  // The page draws itself anew several times a second: the focus is only taken when the drawer opens.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; });
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -159,11 +175,12 @@ export function Drawer({
       window.removeEventListener("keydown", onKey);
       window.clearTimeout(id);
     };
-  }, [open, onClose]);
+  }, [open]);
 
-  if (!open) return null;
+  const { here, leaving } = useLeaving(open, 180);
+  if (!here) return null;
   return (
-    <aside className="ca-drawer" role="dialog" aria-label={title} aria-modal="false">
+    <aside className={`ca-drawer${leaving ? " is-leaving" : ""}`} inert={leaving} role="dialog" aria-label={title} aria-modal="false">
       <div className="ca-drawer-head">
         <div>
           <h2 className="ca-drawer-title">{title}</h2>
@@ -198,6 +215,9 @@ export function PartCard({
   active = false,
   reason,
   onClick,
+  draggable = false,
+  onDragStart,
+  onDragEnd,
 }: {
   name: string;
   brand: string;
@@ -208,11 +228,17 @@ export function PartCard({
   active?: boolean;
   reason?: string;
   onClick: () => void;
+  draggable?: boolean;
+  onDragStart?: (event: ReactDragEvent<HTMLButtonElement>) => void;
+  onDragEnd?: (event: ReactDragEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
       type="button"
       className={`ca-partcard${active ? " is-active" : ""}${!affordable ? " is-short" : ""}`}
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       onClick={onClick}
       aria-pressed={active}
       title={reason}
@@ -232,6 +258,7 @@ export interface ToastItem {
   id: number;
   text: string;
   tone?: "paper" | "cold" | "hot" | "copper";
+  leaving?: boolean;
 }
 
 /** Rail toast notifications tucked beneath the top HUD line. */
@@ -240,7 +267,7 @@ export function ToastRail({ items, onDismiss }: { items: readonly ToastItem[]; o
   return (
     <div className="ca-toasts" aria-live="polite">
       {items.map((t) => (
-        <button key={t.id} type="button" className={`ca-toast ca-toast-${t.tone ?? "paper"}`} onClick={() => onDismiss(t.id)}>
+        <button key={t.id} type="button" className={`ca-toast ca-toast-${t.tone ?? "paper"}${t.leaving ? " is-leaving" : ""}`} onClick={() => onDismiss(t.id)}>
           <span>{t.text}</span>
           <X size={14} strokeWidth={2} aria-hidden="true" />
         </button>

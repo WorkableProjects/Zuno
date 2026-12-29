@@ -32,6 +32,7 @@ export function offline(state: GameState, seconds: number): OfflineReport {
     const sales = { ...c.serving, dollarsPerS: c.serving.dollarsPerS * OFFLINE_RATE, sales: { ...c.serving.sales, tokensPerS: c.serving.sales.tokensPerS * OFFLINE_RATE, requestsPerS: c.serving.sales.requestsPerS * OFFLINE_RATE } };
     stepServing(state, dt, sales, c.facility.powerFactor);
     stepContracts(state, dt, c.serving.servingTF * OFFLINE_RATE, c.effects, c.ii, []);
+    if (state.model.deployed) state.researchPoints += c.researchRate * OFFLINE_RATE * dt;
     checkEraAdvance(state, c.effects, []);
     if (state.era >= 2) fillContractOffers(state);
   }

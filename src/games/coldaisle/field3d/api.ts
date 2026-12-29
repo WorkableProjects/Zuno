@@ -66,6 +66,7 @@ export interface WalkState {
   x: number;
   z: number;
   yaw: number;
+  pitch: number;
   running: boolean;
   /** A place the player stepped up to (bench, terminal, map table); null while free to walk. */
   station: PickTarget | null;
@@ -81,6 +82,10 @@ export interface WalkControls {
   look(dx: number, dy: number): void;
   /** What a press of the use key would act on now. */
   reach(): Reach | null;
+  /** Where the glass of the desk monitor lies on the page when somebody sits in front of it; null when it is too small to work on. */
+  screenRect(): { left: number; top: number; width: number; height: number } | null;
+  /** A copper arrow over the place the tutorial talks about. */
+  mark(place: "bench" | "desk" | null): void;
   /** Steps up to a thing and frames it for work; null steps back. */
   stepUp(target: PickTarget | null): void;
   /** Walks there by itself (tap on the floor, search, tutorial). */

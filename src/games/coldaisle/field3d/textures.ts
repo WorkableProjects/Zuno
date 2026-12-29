@@ -489,7 +489,7 @@ export function createStageTextures(): StageTextures {
     tCtx.fillText(label, 256, 246);
     tCtx.fillStyle = "#8C5425";
     tCtx.font = '700 38px "Saira Variable", sans-serif';
-    tCtx.fillText(`$${price}`, 256, 298);
+    tCtx.fillText(`$${Number.isInteger(price) ? price : price.toFixed(2)}`, 256, 298);
 
     const tex = track(new THREE.CanvasTexture(tCan));
     tex.colorSpace = THREE.SRGBColorSpace;

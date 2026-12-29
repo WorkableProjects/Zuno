@@ -2,7 +2,7 @@
  * Single top HUD line (cash, tokens/s, tightest limit button opening the ten limits drawer),
  * plus the title plate target and save indicator.
  */
-import { AlertTriangle, Cpu, Gauge, Save, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Cpu, Gauge, Monitor, Save, SlidersHorizontal } from "lucide-react";
 import type { View } from "../sim/api";
 import type { SaveStatus } from "../persist/useAutosave";
 import { LIMIT_META } from "./fixtures";
@@ -13,7 +13,7 @@ export function Hud({
   view,
   saveStatus,
   onOpenLimits,
-  onOpenRoom,
+  onOpenComputer, onOpenRoom,
   onSave,
   onExit,
   arriving = false,
@@ -22,6 +22,7 @@ export function Hud({
   saveStatus: SaveStatus;
   onOpenLimits: () => void;
   onOpenRoom: () => void;
+  onOpenComputer: () => void;
   onSave: () => void;
   onExit: () => void;
   arriving?: boolean;
@@ -47,21 +48,27 @@ export function Hud({
         <button
           type="button"
           className={`ca-limit-chip${hot ? " is-hot" : ""}`}
+          data-coach="limits"
+          key={view.tightest}
           onClick={onOpenLimits}
-          aria-label={`Tightest limit: ${meta.label} at ${pct} percent. Open all ten limits.`}
+          aria-label={`Tightest limit: ${meta.label} ${tight.cap <= 0 ? "with none yet" : `at ${pct} percent`}. Open all ten limits.`}
         >
           {hot ? <AlertTriangle size={16} strokeWidth={2} aria-hidden="true" /> : <Gauge size={16} strokeWidth={2} aria-hidden="true" />}
           <span className="ca-lc-text">
             <small>Tightest limit</small>
             <strong>
-              {meta.label} · {pct}%
+              {meta.label} · {tight.cap <= 0 ? "none yet" : `${pct}%`}
             </strong>
           </span>
         </button>
       </div>
 
       <div className="ca-hud-actions">
-        <button type="button" className="ca-btn ca-btn-compact" onClick={onOpenRoom} aria-label="Open room and bench drawer">
+        <button type="button" className="ca-btn ca-btn-compact" data-coach="computer" onClick={onOpenComputer} aria-label="Open the computer">
+          <Monitor size={16} strokeWidth={2} aria-hidden="true" />
+          <span className="ca-hide-sm">Computer</span>
+        </button>
+        <button type="button" className="ca-btn ca-btn-compact" data-coach="bench" onClick={onOpenRoom} aria-label="Open the bench">
           <Cpu size={16} strokeWidth={2} aria-hidden="true" />
           <span className="ca-hide-sm">Bench</span>
         </button>

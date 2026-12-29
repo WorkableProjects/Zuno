@@ -54,6 +54,10 @@ export class HardwareRegistry {
   private readonly hotColor = new THREE.Color("#E4572E");
   private readonly boxes: AABB[] = [];
   private lastSignature = "";
+  /** Machines just bought, on their way down to the floor. */
+  private readonly landing: { id: HardwareId; i: number; x: number; z: number; yaw: number; t: number }[] = [];
+  private readonly counts = new Map<HardwareId, number>();
+  private filled = false;
 
   constructor(rackFaceMap?: THREE.Texture) {
     this.group.name = "ca-hardware-instances";
@@ -107,6 +111,8 @@ export class HardwareRegistry {
       const shown = Math.min(item.count, MAX_INSTANCES_PER_KIND);
       const spec = specForHardwareKind(idx % DEFAULT_KINDS);
       mesh.count = shown;
+      const had = this.counts.get(item.id) ?? 0;
+      this.counts.set(item.id, shown);
       vent.count = shown;
       for (let i = 0; i < shown; i++) {
         const spot = hardwareSpotFor(slotCursor);
@@ -121,6 +127,7 @@ export class HardwareRegistry {
           this.color.lerp(this.hotColor, Math.min(0.45, (item.heat - 0.65) * 1.1));
         }
         mesh.setColorAt(i, this.color);
+        if (this.filled && i >= had && i >= shown - 8) this.landing.push({ id: item.id, i, x: spot.x, z: spot.z, yaw: spot.yaw, t: -0.05 * (shown - 1 - i) });
 
         const rot90 = Math.abs(Math.sin(spot.yaw)) > 0.5;
         const hx = (rot90 ? spec.depth : spec.width) / 2;
@@ -149,11 +156,32 @@ export class HardwareRegistry {
       }
     }
 
+    this.filled = true;
     const changed = sig !== this.lastSignature;
     this.lastSignature = sig;
     this.boxes.length = 0;
     for (let i = 0; i < nextBoxes.length; i++) this.boxes.push(nextBoxes[i]);
     return changed;
+  }
+
+  /** Runs after sync and before the picture; true while something moves. */
+  update(dt: number, reduced: boolean): boolean {
+    if (!this.landing.length) return false;
+    for (let n = this.landing.length - 1; n >= 0; n--) {
+      const l = this.landing[n], mesh = this.meshes.get(l.id), vent = this.vents.get(l.id);
+      l.t = reduced ? 1 : l.t + dt / 0.42;
+      const k = Math.max(0, Math.min(1, l.t)), fall = Math.min(1, k / 0.7);
+      this.dummy.position.set(l.x, 1.1 * (1 - fall * fall), l.z);
+      this.dummy.rotation.set(0, l.yaw, 0);
+      // Gives a little when it lands.
+      const give = k > 0.7 ? Math.sin(((k - 0.7) / 0.3) * Math.PI) * 0.06 : 0;
+      this.dummy.scale.set(1 + give * 0.5, l.t <= 0 ? 0.001 : 1 - give, 1 + give * 0.5);
+      this.dummy.updateMatrix();
+      if (mesh && l.i < mesh.count) { mesh.setMatrixAt(l.i, this.dummy.matrix); mesh.instanceMatrix.needsUpdate = true; }
+      if (vent && l.i < vent.count) { vent.setMatrixAt(l.i, this.dummy.matrix); vent.instanceMatrix.needsUpdate = true; }
+      if (k >= 1) this.landing.splice(n, 1);
+    }
+    return true;
   }
 
   collisionBoxes(): readonly AABB[] {
