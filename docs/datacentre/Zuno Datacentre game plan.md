@@ -284,5 +284,6 @@ Typed JSON slider/toggle studios (predictable to code, endlessly customizable):
 | **Wave 5 (`0.9 → 1.0`)** | `changelog.json` notifier, **Engine 23** (350+ trophies verified reachable via scripted test save), **2.0 50-state expansion manifest** | Rule-of-3 full-size screenshot review, real GPU + real phone FPS check, audio-by-ear check, 10-min blind playtest, **Dutch's final OK** |
 
 ---
-## 11. QA System
-See this issue since we want QA testers to access the game w/o others getting in -- requuires to see this issuue & the parent. https://github.com/WorkableProjects/Zuno/issues/92
+## 11. QA System & MSZ
+- See this issue since we want QA testers to access the game w/o others getting in -- requuires to see this issuue & the parent. https://github.com/WorkableProjects/Zuno/issues/92
+- There is music for the game in public/music/coldaisle/Midnight_Meridian.mp3 ---- measure sound for using it in gamepplay; may have accidentally removedd music for the playpage.
