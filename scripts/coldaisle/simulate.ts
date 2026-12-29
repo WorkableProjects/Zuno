@@ -34,7 +34,7 @@ const r: PlayerReport = play({
   seed: Number(arg("seed") ?? 1),
   maxHours: Number(arg("hours") ?? 900),
   step: Number(arg("step") ?? 5),
-  ...(day ? { day } : {}), ...(arg('debug') ? { debug: Number(arg('debug')) } : {}),
+  ...(day ? { day } : {}), ...(arg('debug') ? { debug: Number(arg('debug')) } : {}), ...(arg('trace') ? { trace: true } : {}),
 });
 const took = (performance.now() - started) / 1000;
 

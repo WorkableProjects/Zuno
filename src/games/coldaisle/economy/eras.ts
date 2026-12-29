@@ -62,7 +62,7 @@ const CURVE_LOG_PM = [...GATE_PM, LAST_PM].map((p) => log10(p));
 /** Compute, training bonuses included, that the simulated company has when it trains the opening model of each era; again times the era's first row. */
 export const GATE_BUILT: readonly number[] = [1, 3, 6, 12, 300, 4_000, 10_000, 500_000, 5_000_000, 100_000_000];
 /** Seconds that training takes with half of it. */
-export const GATE_TRAIN_S: readonly number[] = [60, 100, 600, 2_400, 7_200, 25_000, 50_000, 70_000, 100_000, 130_000];
+export const GATE_TRAIN_S: readonly number[] = [60, 50, 600, 2_400, 7_200, 25_000, 50_000, 70_000, 100_000, 130_000];
 export const TRAIN_SHARE = 0.5;
 const GATE_NEED_TF = ERA_IDS.map((e) => rowCompute(firstRank(e)) * GATE_BUILT[e - 1] * TRAIN_SHARE * GATE_TRAIN_S[e - 1]);
 const CURVE_NEED_TF = [...GATE_NEED_TF, GATE_NEED_TF[9] * 4];

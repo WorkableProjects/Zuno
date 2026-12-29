@@ -35,6 +35,7 @@ export interface PlayerOptions {
   readonly maxHours?: number;
   /** Seconds between two looks once the first two hours are over. Those are looked at every second. */
   readonly step?: number;
+  readonly trace?: boolean;
 }
 export interface Gap {
   readonly seconds: number;
@@ -185,7 +186,17 @@ export function play(options: PlayerOptions = {}): PlayerReport {
   let gapFirst: Gap = { seconds: 0, atActiveS: 0, era: 1, limit: "compute" };
   let gapLater: Gap = gapFirst;
   const tight = {} as Record<LimitId, number>;
-  for (const l of LIMITS) tight[l] = 0;
+  const traceShare = {} as Record<LimitId, number>;
+  const traceAvg = {} as Record<LimitId, number>;
+  const traceMax = {} as Record<LimitId, number>;
+  const tracePress = {} as Record<LimitId, number>;
+  for (const l of LIMITS) {
+    tight[l] = 0;
+    traceShare[l] = 0;
+    traceAvg[l] = 0;
+    traceMax[l] = 0;
+    tracePress[l] = 0;
+  }
   const tightAt: Partial<Record<LimitId, number>> = {};
   const samples: Sample[] = [];
   let nextSampleS = 0;
@@ -878,6 +889,14 @@ export function play(options: PlayerOptions = {}): PlayerReport {
         counted += dt;
         flow(dt, 1);
         refresh();
+        if (options.trace) {
+          for (const l of LIMITS) {
+            const sh = shareOf(now.limits[l]);
+            traceAvg[l] += sh * dt;
+            traceMax[l] = Math.max(traceMax[l], sh);
+          }
+          traceShare[now.tight] += dt;
+        }
         tight[now.tight] += dt;
         tightAt[now.tight] ??= counted / H;
         look(dt);
@@ -904,6 +923,11 @@ export function play(options: PlayerOptions = {}): PlayerReport {
   }
 
   for (const l of LIMITS) tight[l] /= Math.max(1, active);
+  if (options.trace) {
+    for (const l of LIMITS) {
+      console.log(`${l.padStart(12)} avg ${(traceAvg[l] / Math.max(1, active)).toFixed(3)} max ${traceMax[l].toFixed(2)} tight ${((traceShare[l] / Math.max(1, active)) * 100).toFixed(1)}%`);
+    }
+  }
   return {
     finished: waiting.length === 0,
     hours: wall / H,
