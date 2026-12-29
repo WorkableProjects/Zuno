@@ -1,4 +1,5 @@
 /** The whole stadium: seats, crowd, posts, lights, screens, sidelines. Every team gets its own from the seed and market. */
+import { banksOf, type Bank } from "./lampLight";
 import { ritualOf } from "../nfl/rituals";
 import * as THREE from "three";
 import { YARD } from "../sim/physics/units";
@@ -129,6 +130,8 @@ export class Stadium {
   private crowd: Crowd;
   private fans: Fans;
   private around: Surroundings;
+  /** The banks of lights over the field, from the lamps this building really has. */
+  banks: Bank[] = [];
   private lamps: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private panes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private ribbon: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -383,6 +386,8 @@ export class Stadium {
     // ---------- Lights, arches, beams and the thing in the corner ----------
     if (plan.shape === "dome") ceilingFrame(site);
     else { if (!plan.canopy) lightTowers(site); bigArches(site); }
+    // What hangs there by now lights the field; the thing in the corner only lights itself.
+    this.banks = banksOf(glows, FIELD.midX, FIELD.midZ);
     landmark(site);
 
     // ---------- Big screens ----------

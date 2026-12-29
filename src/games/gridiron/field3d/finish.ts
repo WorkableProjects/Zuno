@@ -3,6 +3,9 @@
  * and the weather, and the corners fall off a little. The scene is drawn into a buffer with more than eight bits first, so
  * floodlights and white jerseys keep their detail. Slow devices skip all of it.
  */
+import { P } from "../sim/physics/body";
+import { castsAt, type Bank, type Cast } from "./lampLight";
+import type { Where } from "./marks";
 import * as THREE from "three";
 
 export interface Grade { /** 0 none to 1. */ glow: number; /** Pulls shadows and highlights apart. */ contrast: number; /** More colour where there is little. */ vibrance: number; /** Colour the dark and the bright parts lean toward. */ low: THREE.Color; high: THREE.Color; corners: number }
@@ -268,54 +271,89 @@ export class Finish {
   }
 }
 
-/** Which way the shadows of the four banks of lights fall that are not the main one: metres along and across, for every man. */
-const BANKS = [[0.78, 0.62], [-0.78, 0.62], [-0.86, -0.5], [0.2, -0.98]] as const;
-/** A soft dark patch under every man. The sun's shadow says where the light is; this says that he is standing on something. */
+/** Places kept for shadows of other banks for every man; see `castsAt`. */
+const OTHERS = 4;
+/** What a man's shadow is made of: points of his body, each seen from the lamp and laid on the grass. */
+const POINTS = [P.head, P.chest, P.pelvis, P.shinL, P.footL, P.shinR, P.footR, P.foreL, P.foreR] as const;
+/** Who is standing there: his joints when they are known, and otherwise a man standing up. */
+const STANDING = [1.68, 1.35, 0.95, 0.5, 0.06, 0.5, 0.06, 1.05, 1.05] as const;
+/**
+ * The ground under every man: a soft dark patch where he stands, and by floodlight the shadows of the banks that are not the main one. Those are
+ * his own: thrown away from where the lamps of this stadium really hang, as long as they are far, in the shape he is in, sharp at his feet and
+ * softer the higher the part of him that throws it. One draw for the patches and one for the shadows.
+ */
 export class Contacts {
-  readonly mesh: THREE.InstancedMesh;
+  readonly mesh = new THREE.Group();
+  private readonly spots: THREE.InstancedMesh;
+  private readonly throws: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion();
-  private readonly p = new THREE.Vector3();
-  private readonly k = new THREE.Vector3();
-  /** How much of the light comes from the floodlights: each bank throws a shadow of its own, as in any stadium at night. */
+  private readonly parts: THREE.InstancedBufferAttribute[] = [];
+  private readonly casts: Cast[] = Array.from({ length: OTHERS }, () => ({ bank: 0, dx: 0, dz: 0, share: 0, soft: 0 }));
+  /** How much of the light comes from the floodlights. */
   lamps = 0;
+  /** The lamps of this stadium, and which bank the sharp shadow belongs to. */
+  banks: readonly Bank[] = [];
+  main = -1;
   constructor(private readonly most = 40) {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, uniforms: { uDark: { value: 0.5 } },
-      vertexShader: "varying vec2 vQ; varying float vK; void main() { vQ = position.xz * 2.; vK = length(instanceMatrix[1].xyz); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }",
-      fragmentShader: "varying vec2 vQ; varying float vK; uniform float uDark; void main() { float d = length(vQ); gl_FragColor = vec4(0., .01, 0., uDark * vK * pow(clamp(1. - d, 0., 1.), 1.6)); }",
+      vertexShader: "varying vec2 vQ; void main() { vQ = position.xz * 2.; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }",
+      fragmentShader: "varying vec2 vQ; uniform float uDark; void main() { float d = length(vQ); gl_FragColor = vec4(0., .01, 0., uDark * pow(clamp(1. - d, 0., 1.), 1.6)); }",
     });
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, most * 5);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 2;
-    this.mesh.count = 0;
+    this.spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, most);
+    this.spots.count = 0;
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), geo = new THREE.InstancedBufferGeometry();
+    geo.index = flat.index; geo.setAttribute("position", flat.getAttribute("position"));
+    // The place on the grass, the way of the light, and nine points of him, two to a line.
+    for (const name of ["aBox", "aLight", "a0", "a1", "a2", "a3", "a4"]) { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * OTHERS * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); this.parts.push(a); }
+    geo.instanceCount = 0;
+    this.throws = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+      vertexShader: "attribute vec4 aBox, aLight, a0, a1, a2, a3, a4; varying vec2 vAt; varying vec4 vLight, v0, v1, v2, v3; varying vec2 v4; void main() { vAt = aBox.xy + position.xz * aBox.zw; vLight = aLight; v0 = a0; v1 = a1; v2 = a2; v3 = a3; v4 = a4.xy; gl_Position = projectionMatrix * viewMatrix * vec4(vAt.x, .021, vAt.y, 1.); }",
+      fragmentShader: `varying vec2 vAt; varying vec4 vLight, v0, v1, v2, v3; varying vec2 v4;
+float part(vec2 a, vec2 b, float ra, float rb, float blur) { vec2 to = b - a; float u = clamp(dot(vAt - a, to) / max(dot(to, to), 1e-5), 0., 1.), r = mix(ra, rb, u), d = distance(vAt, a + to * u); return smoothstep(r + blur, r - blur, d) * min(1., r / blur); }
+void main() {
+  // How high on him the part is that this spot lies behind: that is how soft the edge has become.
+  float high = clamp(dot(vAt - (v2.xy + v3.xy) * .5, vLight.xy) / max(dot(vLight.xy, vLight.xy), 1e-4), 0., 2.2), blur = .035 + vLight.w * high;
+  float dark = max(part(v0.xy, v0.xy, .15, .15, blur), max(part(v0.zw, v1.xy, .23, .17, blur), max(part(v1.xy, v1.zw, .13, .08, blur), max(part(v1.zw, v2.xy, .08, .07, blur), max(part(v1.xy, v2.zw, .13, .08, blur), max(part(v2.zw, v3.xy, .08, .07, blur), max(part(v0.zw, v3.zw, .1, .06, blur), part(v0.zw, v4, .1, .06, blur))))))));
+  gl_FragColor = vec4(0., .01, 0., dark * vLight.z);
+}`,
+    }));
+    this.mesh.add(this.spots, this.throws);
+    for (const o of [this.spots, this.throws]) { o.frustumCulled = false; o.renderOrder = 2; }
   }
-  set(where: (i: number) => { x: number; z: number } | null, count: number) {
-    let n = 0;
+  set(where: Where, count: number) {
+    let n = 0, k = 0;
+    const [box, light, ...rows] = this.parts, on = this.lamps > 0.05 && this.banks.length > 1;
     for (let i = 0; i < count && n < this.most; i++) {
       const p = where(i);
       if (!p) continue;
-      this.mesh.setMatrixAt(n++, this.m.makeScale(1.7, 1, 1.7).setPosition(p.x, 0.022, p.z));
-    }
-    // Long and soft, away from every bank, and never so dark that they tell more than the real one.
-    if (this.lamps > 0.05) {
-      const men = n;
-      for (let i = 0; i < men; i++) {
-        this.mesh.getMatrixAt(i, this.m);
-        const x = this.m.elements[12], z = this.m.elements[14];
-        for (const [a, b] of BANKS) {
-          this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(a, b));
-          this.mesh.setMatrixAt(n++, this.m.compose(this.p.set(x + a * 1.35, 0.021, z + b * 1.35), this.q, this.k.set(0.95, 1.05 * this.lamps, 3.7)));
+      this.spots.setMatrixAt(n++, this.m.makeScale(1.7, 1, 1.7).setPosition(p.x, 0.022, p.z));
+      if (!on) continue;
+      castsAt(this.banks, this.main, p.x, p.z, this.casts);
+      for (const c of this.casts) {
+        if (c.share < 0.03) continue;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let j = 0; j < POINTS.length; j++) {
+          const e = p.joints?.[POINTS[j]].elements, y = Math.max(0, e ? e[13] : STANDING[j]), x = (e ? e[12] : p.x) + c.dx * y, z = (e ? e[14] : p.z) + c.dz * y, row = rows[j >> 1].array as Float32Array, o = k * 4 + (j & 1) * 2;
+          row[o] = x; row[o + 1] = z;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
         }
+        const pad = 0.3 + c.soft * 2;
+        box.setXYZW(k, (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 + pad * 2, z1 - z0 + pad * 2);
+        light.setXYZW(k, c.dx, c.dz, Math.min(0.42, c.share * 0.95) * this.lamps, c.soft);
+        k++;
       }
     }
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.spots.count = n;
+    this.spots.instanceMatrix.needsUpdate = true;
+    this.throws.geometry.instanceCount = k;
+    this.throws.visible = k > 0;
+    if (k) for (const a of this.parts) { a.clearUpdateRanges(); a.addUpdateRange(0, k * 4); a.needsUpdate = true; }
   }
   dispose() {
-    this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
-    this.mesh.dispose();
+    for (const o of [this.spots, this.throws]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+    this.spots.dispose();
   }
 }
 

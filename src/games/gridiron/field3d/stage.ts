@@ -1,4 +1,5 @@
 /** The drawing side of a game: one renderer, one scene, the lights and the stadium. Give it things to show and a camera. */
+import { mainBank, wayTo } from "./lampLight";
 import { gpuNow, START, type Gpu } from "./gpu";
 import { GUST } from "./suit";
 import { OUT } from "./caught";
@@ -126,6 +127,9 @@ export class FieldStage {
   private marks = new Marks();
   private finish = new Finish();
   private contacts = new Contacts();
+  /** Which bank the main light is, once the sun has gone. */
+  private mainLamp = -1;
+  private readonly way: [number, number, number] = [0, 1, 0];
   private walls: THREE.Group | null = null;
   private situation: Situation | null = null;
   private hemi = new THREE.HemisphereLight();
@@ -404,6 +408,9 @@ export class FieldStage {
     const lamps = dome ? 0.6 : clamp(m[2] + m[1] * 0.45, 0, 1);
     this.turf.setLamps(lamps);
     this.contacts.lamps = lamps;
+    // The sharp shadow belongs to one bank of this stadium, and the others throw theirs beside it.
+    this.contacts.banks = this.stadium.banks;
+    this.contacts.main = this.mainLamp = dome || !(this.sky ? this.sky.up > 5 : this.time !== "night") ? mainBank(this.stadium.banks, FIELD.midX, FIELD.midZ, SUN.night) : -1;
     this.lit = this.hemi.intensity;
     this.reflect();
   }
@@ -557,7 +564,8 @@ export class FieldStage {
     const cell = (half * 2) / this.key.shadow.mapSize.x * 8;
     const sx = Math.round(x / cell) * cell;
     const sz = Math.round(z / cell) * cell;
-    const s = this.from;
+    // The sun is the same everywhere on the field. A bank of lamps is not: its shadows turn and grow with the place.
+    const s = this.mainLamp >= 0 ? wayTo(this.stadium.banks[this.mainLamp], sx, sz, this.way) : this.from;
     this.key.target.position.set(sx, 0, sz);
     this.key.position.set(sx + s[0] * 80, s[1] * 80, sz + s[2] * 80);
   }
