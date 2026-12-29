@@ -121,6 +121,14 @@ export function ColdAislePlay({
     else { setWanted({ id: where === "terminal" ? "model" : where === "contracts" ? "jobs" : "research" }); setDrawer("computer"); }
   }, []);
 
+  /** The Bench button and B: step up to the bench, whatever was open before. Pressed again at the bench, step back. */
+  const toBench = () => {
+    if (drawer === "work" && tab === "bench") setDrawer("none");
+    else goTo("bench");
+  };
+  const benchKey = useRef(toBench);
+  useEffect(() => { benchKey.current = toBench; });
+
   const pushToast = useCallback((text: string, tone: ToastItem["tone"] = "paper") => {
     const id = toastId.current++;
     setToasts((prev) => [...prev.filter((t) => t.text !== text).slice(-2), { id, text, tone }]);
@@ -549,7 +557,7 @@ export function ColdAislePlay({
         const stage = stageRef.current;
         stage?.setMode(stage.walkState().mode === "walk" ? "overview" : "walk");
       } else if (key === "c") setDrawer((d) => d === "computer" ? "none" : "computer");
-      else if (key === "b") setDrawer((d) => d === "work" ? "none" : "work");
+      else if (key === "b") benchKey.current();
       else if (key === "e" || key === " ") handleUse();
       else if (key === "escape") stageRef.current?.release();
       else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) {
@@ -719,7 +727,7 @@ export function ColdAislePlay({
             saveStatus={status}
             arriving={arriving}
             onOpenLimits={() => setDrawer(drawer === "limits" ? "none" : "limits")}
-            onOpenRoom={() => setDrawer(drawer === "work" ? "none" : "work")}
+            onOpenRoom={toBench}
             onOpenComputer={() => setDrawer(drawer === "computer" ? "none" : "computer")}
             onSave={() => void persistCurrent()}
             onExit={returnToTitle}

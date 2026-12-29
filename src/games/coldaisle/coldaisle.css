@@ -834,6 +834,17 @@
 .ca-slot summary { min-height: 32px; font-weight: 600; line-height: 32px; cursor: pointer; }
 .ca-slot details p, details.ca-slot p { margin: 4px 0; line-height: 1.5; }
 @keyframes ca-dot { from { opacity: 0.45; } }
+/* One column of icons beside the windows, however low the glass is: the rows share the height, and on a low one the name stands beside the picture. */
+@media (min-width: 761px) and (min-height: 461px) {
+  .ca-os-area { container-type: size; }
+  .ca-os-icons { display: grid; grid-auto-rows: minmax(0, 56px); align-content: start; justify-content: start; }
+  @container (max-height: 567px) {
+    .ca-os-icon { grid-template-columns: 30px 1fr; align-items: center; justify-items: start; gap: 6px; width: 108px; padding: 0 2px; text-align: left; }
+    .ca-os-tile { width: 30px; height: 25px; }
+    .ca-os-tile svg { width: 18px; height: 18px; }
+    .ca-os-dot { top: -4px; right: -4px; width: 10px; height: 10px; }
+  }
+}
 @media (max-width: 760px) {
   .ca-os-icons { flex-flow: row wrap; align-content: flex-start; height: auto; }
   .ca-os-icon { width: calc(33.3% - 4px); }
