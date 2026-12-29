@@ -453,7 +453,7 @@ export function createStage(): CaWalkStage {
           rebuildCollision();
         }
         hero.setCrates(view.crates.length);
-        if (crateCount !== view.crates.length) { crateCount = view.crates.length; rebuildCollision(); lastReachKey = ""; }
+        if (crateCount !== view.crates.length) { crateCount = view.crates.length; rebuildCollision(); }
         hero.setPlots(view.layout.plots);
         hero.setEraTint(view.era);
         hero.setModelSize(view.model.model.pM);
