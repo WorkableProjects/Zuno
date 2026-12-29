@@ -1,6 +1,6 @@
 /** What React knows of the 3D stage. No three.js type may appear here. */
 import type { Pulse, SimEvent, View } from "../sim/api";
-import type { CableRunId, CampusId, HardwareId, NoteId, PlotId, ScaleId, SlotKind } from "../types";
+import type { CableRunId, CampusId, HardwareId, NoteId, PartId, PlotId, ScaleId, SlotKind } from "../types";
 
 export type PickTarget =
   | { kind: "slot"; serverUid: number; slot: SlotKind; index: number }
@@ -91,5 +91,16 @@ export interface WalkControls {
   release(): void;
 }
 
+/** A part in the hand at the bench. The page owns the drag, the stage shows the part, the sim decides. */
+export interface BenchControls {
+  /**
+   * Shows the part under the pointer (CSS pixels from the host's top left), pulled towards the guide edges of a slot of
+   * its kind. Returns that slot when letting go here would try to fit it. Called on every move of the drag.
+   */
+  hold(part: { uid: number; partId: PartId; slot: SlotKind }, x: number, y: number): PickTarget | null;
+  /** Lets go. "fit": stay and wait for the sim's answer (partFitted seats it, refused pushes it back out). "back": return to the tray. */
+  drop(how: "fit" | "back"): void;
+}
+
 /** The stage from release 0.1 on. */
-export type CaWalkStage = CaStage & WalkControls;
+export type CaWalkStage = CaStage & WalkControls & BenchControls;
