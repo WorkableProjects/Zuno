@@ -134,7 +134,8 @@ function firstContract(p: Player) {
 
 const reachGarage = (p: Player) => { trainModel(p, 0.5); trainModel(p, 1); };
 
-describe("Cold Aisle 0.1, from an empty desk to the Garage", () => {
+// An hour of play is 36,000 steps: a busy machine needs more than the usual five seconds for it.
+describe("Cold Aisle 0.1, from an empty desk to the Garage", { timeout: 60_000 }, () => {
   it("starts with nothing earned", () => {
     const s = createState(5);
     const facts = {
