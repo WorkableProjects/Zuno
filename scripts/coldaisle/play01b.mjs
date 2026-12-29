@@ -71,7 +71,8 @@ try {
   for (let i = 0; i < 25 && (await button("Drop").count()); i++) { await press("Answer one by hand"); await page.waitForTimeout(60); }
   await page.locator(".ca-moment").getByText("Contract complete").waitFor(); say("first contract paid");
   await train("1M");
-  await page.locator(".ca-moment").getByText("Garage is open").waitFor(); say(`era: ${await page.locator(".ca-brand-era").innerText()}`);
+  // The sign stays a few seconds only; the era on the plate stays.
+  await page.locator(".ca-brand-era").getByText("Era 2").waitFor(); say(`era: ${await page.locator(".ca-brand-era").innerText()}`);
   await go("Contracts"); await shot("era2-contracts"); say(`${await drawer.locator(".ca-contract-row").count()} offers. ${await hint()}`);
   await go("Machines"); await shot("era2-machines");
   await go("Terminal"); await shot("era2-terminal");

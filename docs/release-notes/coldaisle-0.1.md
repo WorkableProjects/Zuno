@@ -15,6 +15,7 @@
 - **Everything moves.** Parts slide into the case, machines land on the floor, letters fly to the cash counter, and the computer wakes up on the glass of its monitor. With reduced motion everything is there without the travel.
 - **A new game never goes over a room you have.** It takes the first free slot, or asks.
 - Three save slots, earnings while you are away, sound and a theme of its own.
+- Zuno's startup shows Cold Aisle too: a server rack flies past with the other games, on a note of its own.
 
 ## Later
 

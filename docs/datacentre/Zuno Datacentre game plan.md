@@ -24,7 +24,7 @@ Release 0.1 is playable on `coldaisle/v1`: eras 1 and 2, from the old computer t
 - [ ] The economy: budgets for all ten eras and a simulated player are there. Eras 1 and 2 are tuned; later eras miss some targets (`economy.md`).
 - [ ] The skill tree: 193 tiles are budgeted, only the start tile is in the game.
 
-**Not started:** blueprints, helpers and every other automation, used parts, overclocking, eras 3 to 10, model skills, the skill tree on screen, incidents and surges, resets, secrets, Moon and orbit.
+**Not started:** the loop as Dutch wants it (boxes with physics, power and network in steps, ten and more areas, everything can be moved), blueprints, helpers and every other automation, used parts, overclocking, eras 3 to 10, model skills, the skill tree on screen, incidents and surges, resets, secrets, Moon and orbit.
 
 **Never checked:** frame rate on a real graphics card, a real phone, sound by ear, and whether ten minutes of building is fun for somebody who did not make it. That last one is the gate of 0.1.
 
@@ -52,7 +52,96 @@ The scope is studio sized and the team is you and Claude, so it ships in release
 - Banned: purple gradients, glows as decoration, emoji as icons, identical rounded cards, one fade used everywhere.
 - After three failed rounds on the same item, stop and ask Dutch.
 
-The [PC Simulator page](https://www.roblox.com/games/92401274388677/PC-Simulator) describes building PCs, a workshop, server farms and overclocking. It gives no detail on expansion, so the expansion design below is original. The [AzrilichIdle channel](https://www.youtube.com/@AzrilichIdle) is tagged incremental and idle. Its videos were not watched for this plan.
+The [PC Simulator page](https://www.roblox.com/games/92401274388677/PC-Simulator) describes building PCs, a workshop, server farms and overclocking. It gives no detail on expansion, so the expansion design in this plan is original. The [AzrilichIdle channel](https://www.youtube.com/@AzrilichIdle) is tagged incremental and idle. Its videos were not watched for this plan.
+
+## The loop, as Dutch wants it (Dec 29, 2026)
+
+Planned, not built. Where this section and an older one disagree, this one wins.
+
+**The model to follow is [PC Simulator on Roblox](https://www.roblox.com/games/92401274388677/PC-Simulator).** Every want leads back to something you do with your hands:
+
+```
+A cleverer AI  <-  training  <-  money  <-  better PCs and automation  <-  parts, power, network, room  <-  money ...
+      |                                                                                                       ^
+      +---------------------------- sells better answers, takes bigger contracts -----------------------------+
+```
+
+One turn: earn, order a part, unpack the box, build or upgrade a machine, plug it into power and network, train, sell more. Each turn ends with one thing you nearly can afford. The first turn takes minutes, later ones longer.
+
+### Boxes with physics
+
+- [ ] Everything you order comes in a real box: it falls, slides, stacks and can be thrown. Weight counts, and a hard drop can damage what is in it.
+- [ ] You cut it open, take the thing out and carry it to its place. Empty boxes are recycled for a little money.
+- [ ] Jolt does the physics, as in the rest of Zuno. Only boxes near you are awake, and a box that ends up out of reach comes back to the door.
+
+**Boxes have upgrades of their own, beside the skill tree.** They are bought with money, not with research points.
+
+| Upgrade | Steps |
+| --- | --- |
+| Where boxes land | Front door, then beside the desk, a loading dock, a conveyor, a shelf or room you choose for each kind, straight to the rack |
+| Tools to open them | Hands, box cutter, electric cutter, unpacking table, unpacking robot |
+| Tools to move them | Hands, hand truck, cart, pallet jack, forklift, drones |
+| Delivery | One box at a time, bundles, faster vans, a standing order |
+
+The last step of each row is the helper for that job. The rule stays: by hand first, and by hand always possible.
+
+### Power and network
+
+Both are things in the room that you buy, place, wire and upgrade. Too little of either slows everything behind it, and you can see where.
+
+| Step | Power | Network |
+| --- | --- | --- |
+| 1 | Wall socket and power strip | Home router |
+| 2 | More circuits, a larger breaker panel | Switch and patch panel |
+| 3 | Backup battery | Fibre line, rack switch |
+| 4 | Generator, three-phase power | Several lines, a core router |
+| 5 | Solar and a battery field | Own fibre between buildings |
+| 6 | Substation, then a reactor | Exchange, then satellites |
+
+- [ ] A machine works only when it has a plug and a network cable. Cables run along the floor or a tray and can be tidied.
+
+### At least ten expansions of the area you build in
+
+These make the room you stand in larger. They come before and beside the 11 scales below. 0.1 has seven plots that only push one wall out: they become the first of these. Names and order are a proposal, prices come from the simulator.
+
+| # | Area | What it adds |
+| --- | --- | --- |
+| Start | Spare room | Desk, bench, one socket |
+| 1 | The whole garage | Build mode: everything can be moved |
+| 2 | Side bay | Room for racks, second bench |
+| 3 | Storeroom | Shelves for boxes and parts |
+| 4 | Loading dock | Boxes on pallets, hand truck |
+| 5 | Power room | Panel, battery, generator |
+| 6 | Network room | Patch panel, fibre |
+| 7 | Upper floor | Offices, helpers |
+| 8 | Cold room | Contained aisles |
+| 9 | Yard | Chillers, solar, forklift |
+| 10 | Second hall | Whole rows of racks |
+| 11 | Basement | Liquid cooling |
+| 12 | Next building | Leads to the building scale |
+
+### Everything can be moved
+
+From the first expansion on, **nothing in the working area is fixed**: PC, desk, computer, monitor, bench, server, rack, shelf, chair, lamp, boxes and cables.
+
+- [ ] Pick a thing up, turn it, put it down. It snaps to the floor, a wall or a table, and shows green or red before you let go.
+- [ ] What stands on a desk comes along with the desk. A running machine is switched off first, or its cables follow as far as they reach.
+- [ ] Undo, and "put it back" for one thing or the whole room, so nobody can lock themselves in.
+- [ ] The layout is part of the save. Old saves start with the room as it is today.
+- [ ] Mouse, finger, keys and pad, in the room and from above.
+
+What this needs in the code: positions of the furniture are constants today (`field3d/roomLayout.ts`), and the camera, the walls to bump into and the walks to a place all read them. They have to come from the save first.
+
+### What was found out about PC Simulator
+
+A short look on Dec 29, 2026. The game is by Nonslop Studios, opened on Dec 11, 2026 and still changes.
+
+- **Its page says:** build and customize PCs, design your workshop, turn it into a business, mine cryptocurrency, run server farms, overclock, trade and sell PCs to other players, visit their workshops. "Easy to learn, fun to master."
+- **Its pictures show:** cards and parts in five generations (DDR1 to DDR5), better and better power supplies, a black market with rare parts, a nuclear reactor and a quantum computer.
+- **It sells looks for Robux:** room themes, case wraps, neon signs, plushies.
+- **Not found:** how its boxes, moving, expansions, power and network work exactly, and what they cost. Its [wiki](https://pcsimulator.miraheze.org/wiki/Main_Page) does not let programs read it, and nobody here has played it. The tables above are our own design from Dutch's description. A few screenshots or a short recording would settle it.
+
+We take the way it plays, not its names, art, texts or numbers.
 
 ## Core loop and expansion
 
@@ -435,7 +524,7 @@ Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and 
 
 ## Build plan and performance
 
-**Fits the [Zuno repo](https://github.com/WorkableProjects/Zuno):** React, TypeScript, three.js in `src/games/coldaisle/`, with `sim/`, `field3d/` and `ui/`. The sim is seeded, ticks 10 times a second and follows Zuno’s math rules. Three save slots with export. Trophies go in `trophyData.ts`. Jolt is skipped unless falling crates prove worth it. No subagents unless you ask.
+**Fits the [Zuno repo](https://github.com/WorkableProjects/Zuno):** React, TypeScript, three.js in `src/games/coldaisle/`, with `sim/`, `field3d/` and `ui/`. The sim is seeded, ticks 10 times a second and follows Zuno’s math rules. Three save slots with export. Trophies go in `trophyData.ts`. Jolt drives the boxes (planned). No subagents unless you ask.
 
 **Performance budget** (targets, not measured)
 
@@ -453,7 +542,7 @@ Repeated sounds get 3 to 6 variants. Each file is checked for peaks, clicks and 
 | Release | Phase | Build | Gate | Done |
 | --- | --- | --- | --- | --- |
 | 0.1 | Grey slice | Server building, one limit, first contract | Building is fun for 10 minutes with plain boxes | Built. Gate open: nobody has judged the ten minutes yet |
-| 0.2 | Economy | All limits, II, full simulator, offline | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
+| 0.2 | Economy and the workshop | All limits, II, full simulator, offline. Boxes with physics, build mode, the first three areas, power and network steps 1 and 2 | Simulated curve has no long dead stretch | Partly: all limits, II and offline are in; the simulated curve is open after era 2 |
 | 0.3 | First act | Eras 1 to 3 final art, parts, blueprints, sound | Passes the slop review at full size | Partly: art and sound of eras 1 and 2 |
 | 0.5 | Growth | Eras 4 to 6, model skills, skill tree, :imageGen: | Each skill is clear without text | The inline icons only |
 | 0.7 | Scale | Eras 7 to 9, fleets, agents, Relaunch | Frame times measured on your machine | No |
@@ -472,5 +561,7 @@ Typecheck and the few relevant tests run locally; CI runs the rest. Nothing merg
 ## Still needed from you
 
 - [x] Attach the skill tree design.
+- [ ] Screenshots or a recording of PC Simulator: its boxes, moving things, expansions, power and network.
+- [ ] Check the list of areas and their order.
 - [ ] Keep the name Cold Aisle, or pick another.
 - [ ] Confirm what `:imageGen:` should do, if it is not the inline icon described above.

@@ -1119,7 +1119,7 @@ function bootSound(c: Ctx, from: number, tune: number) {
   at(0.03, (s) => nz(c, s, 0.05, 300, 5200, 0.2, 0.7, "bandpass", 0.27));
   // Falling: a tone that rises, and a note for each game as it passes, up the scale.
   at(0.3, (s) => { fm(c, D3 / 2, s, 1.55, { ratio: 2, index: 1.1, peak: 0.15, glide: 4, attack: 1.3, idx: 1 }); nz(c, s, 0.2, 160, 2600, 0.12, 0.7, "bandpass", 1.35); });
-  [D4, A4, E5, Fs4, B5, D5, A5, E5, Fs5, D6, A5 * 1.5].forEach((f, i) => at(0.42 + i * 0.125, (s) => touch(c, f, s, 0.32, 0.12 + i * 0.006, 0.3)));
+  [D4, A4, E5, Fs4, B5, D5, A5, E5, Fs5, D6, A5 * 1.5, Fs5 * 2].forEach((f, i) => at(0.42 + i * 0.125, (s) => touch(c, f, s, 0.32, 0.12 + i * 0.006, 0.3)));
   // Two storms: drums that speed up.
   for (let i = 0, t = 1.8; t < 2.46; i++) { const now = t, k = i; at(now, (s) => { sub(c, 150 + k * 7, 60, s, 0.1, 0.32); wood(c, k % 2 ? 260 : 340, s, 0.05, 0.2 + k * 0.01); }); t += Math.max(0.028, 0.13 * 0.86 ** i); }
   at(1.8, (s) => nz(c, s, 0.03, 500, 7000, 0.17, 0.6, "bandpass", 0.63));
