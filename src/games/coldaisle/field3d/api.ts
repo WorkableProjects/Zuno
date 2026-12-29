@@ -49,3 +49,47 @@ export interface CaStage {
   stats(): StageStats;
   dispose(): void;
 }
+
+/** The player is inside the room ("walk") or looks down on it to plan ("overview"). */
+export type ViewMode = "walk" | "overview";
+
+/** What the crosshair, or the nearest thing in front of the player, offers. The words live in the UI. */
+export interface Reach {
+  target: PickTarget;
+  /** Metres from the eye. */
+  distance: number;
+}
+
+export interface WalkState {
+  mode: ViewMode;
+  /** Metres on the floor, and heading in radians. */
+  x: number;
+  z: number;
+  yaw: number;
+  running: boolean;
+  /** A place the player stepped up to (bench, terminal, map table); null while free to walk. */
+  station: PickTarget | null;
+}
+
+/** Walking about. The one action map (keys, mouse, touch, pad) feeds these; none of them touches the sim. */
+export interface WalkControls {
+  /** One unbroken camera move, skippable; reduced motion cuts. Overview returns to where the player stood. */
+  setMode(mode: ViewMode): void;
+  /** Wanted direction, each -1..1, held until changed. */
+  setStride(right: number, forward: number, run: boolean): void;
+  /** Look change in CSS pixels (mouse, drag) or stick units already scaled by time. */
+  look(dx: number, dy: number): void;
+  /** What a press of the use key would act on now. */
+  reach(): Reach | null;
+  /** Steps up to a thing and frames it for work; null steps back. */
+  stepUp(target: PickTarget | null): void;
+  /** Walks there by itself (tap on the floor, search, tutorial). */
+  walkTo(target: PickTarget): void;
+  walkState(): WalkState;
+  onReach(listener: (reach: Reach | null) => void): () => void;
+  /** Lets go of every held input: pad gone, tab hidden, panel open. */
+  release(): void;
+}
+
+/** The stage from release 0.1 on. */
+export type CaWalkStage = CaStage & WalkControls;

@@ -375,7 +375,9 @@ One start tile and six branches of 32 tiles (193 in all). Each branch has 2 keys
 
 ## Look, UI, tokens and sound
 
-**Art:** a daylight diorama with a tilt camera you can orbit and zoom. Chunky, readable hardware with worn edges, labels and cable runs. Light along a cable means real data flow. Not a dark neon server room.
+**Walkable:** you are inside the machine room in first person and walk to the bench, the racks and the terminal. One press pulls out to a diorama with a tilt camera for planning, and back to where you stood. Every place can be walked, from the desk room to the Moon hall.
+
+**Art:** a daylight machine room. Chunky, readable hardware with worn edges, labels and cable runs. Light along a cable means real data flow. Not a dark neon server room.
 
 **Palette:** floor #DCE3E6, ink #15222B, cold #2F7FD1, hot #E4572E, copper #B8743A. Type: Saira for numbers and headings, Figtree for text (both already in Zuno).
 
