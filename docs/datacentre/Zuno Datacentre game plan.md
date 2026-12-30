@@ -38,7 +38,7 @@ Building SPARK *alongside* Cold Aisle 1.0 is faster than building Cold Aisle alo
 
 5. **Kill Copy-Paste Bugs Permanently:** Bug fixes in `input/camera`, `persist/locks`, `audio/mixer`, or `render/recovery` automatically fix every screen, mode, and future Zuno game at the same time—cutting regression debugging time dramatically.
 
-#### 2. Full Structure (All Unified MVP)
+#### 2. Full Structure (All Unified MVP; Cold Aisle uses all of it [and SPARK is fully built])
 
 ```text
 src/engine/ (SPARK)
