@@ -63,7 +63,7 @@ Release **`0.2` (Wave 1 complete)** is playable and buildable on `coldaisle/v1`.
 
 **Known Bugs & Architecture Notes (Dec 29, 2026 Playtest)**
 - [ ] **Bug — Tutorial `E` to Bench:** Pressing `E` during the tutorial to get to the Bench does not work.
-- [ ] **Architecture warning — Full loop rewrite:** Accomplishing the **new gameplay loop** (life needs, personal care, early 9-to-5 job, real shipping/Jolt boxes, movable room objects, 3-mode non-trapping controls, Zuno OS, 24 engines) may require **rewriting the full `0.1` loop from the ground up** rather than patching on top of the `0.1` flow.
+- [ ] **Architecture warning — Full loop rewrite:** Accomplishing the **new gameplay loop** (life needs, personal care, early 9-to-5 job, real shipping/Jolt boxes, movable room objects, 3-mode non-trapping controls, Zuno OS, 24 engines) **WILL** require **rewriting the full `0.1` loop from the ground up** rather than patching on top of the `0.1` flow.
 
 **Done in `0.1`**
 - [x] The room: walk, look, step up to the bench and sit down at the computer, with mouse, touch, keys or pad. Overview from above. A list instead of the room on devices without WebGL2.
