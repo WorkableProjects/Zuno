@@ -1,0 +1,41 @@
+name: Discord Issue Label Alerts
+
+on:
+  issues:
+    types: [labeled, unlabeled]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send label update to Discord
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PAYLOAD: ${{ toJson(github.event) }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, urllib.request
+
+          event = json.loads(os.environ["PAYLOAD"])
+          issue = event["issue"]
+          label = event["label"]["name"]
+          action = event["action"]
+          actor = event["sender"]["login"]
+          repo = event["repository"]["full_name"]
+
+          content = (
+              f"**[{repo}]** Issue #{issue['number']} (**{issue['title']}**) "
+              f"was **{action}** with `{label}` by **{actor}**\n{issue['html_url']}"
+          )
+
+          req = urllib.request.Request(
+              os.environ["WEBHOOK_URL"],
+              data=json.dumps({"content": content}).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "GitHub-Actions-Webhook",
+              },
+              method="POST",
+          )
+          urllib.request.urlopen(req, timeout=10)
+          EOF
