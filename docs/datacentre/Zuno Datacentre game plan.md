@@ -7,6 +7,8 @@
 **Status:** **Execution-Ready** (`0.2` / Wave 1 complete on `coldaisle/v1` — **do not merge any PR before 1.0, and only with Dutch's final OK**)
 
 > **Research Scope Note:** `WorkableProjects/Zuno` and `WorkableProjects/ChemistryWorks` were not publicly reachable/indexed during external verification, so all existing repo paths and `0.1`/`0.2` status items below are preserved verbatim from Dutch's Revision 5/6 handoff.
+-
+> **Insider/Owner Only for 1.0:** For Cold Aisle, Insiders and the Owner can only play Cold Aisle once this PR is merged. Meaning, you need to implement [issue 92](https://github.com/WorkableProjects/Zuno/issues/92) for the owner to designate the Insider ROLE for those who are Insiders in the admin panel and code in how to stop non-insiders or not the owner to access Cold Aisle.
 
 ## 0. Introducing **SPARK** — Zuno's Shared Game Engine
 
