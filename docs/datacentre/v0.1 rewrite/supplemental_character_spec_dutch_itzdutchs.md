@@ -4,7 +4,7 @@
 
 **Character Name:** Dutch (optional handle: `@itzdutchs` if the agent chooses to use it) — The Bargain Plug, Surplus Broker & Ride-or-Die Fixer (Era 1 → Era 2+)
 
-**Likeness Source:** Local photo references placed in the **same directory** as this file (exact filenames to be discovered/manifested by the agent).
+**Likeness Source:** Local photo references placed in the **same directory** as this file (exact filenames to be discovered/manifested by the agent). Voice files in /public/datacentre.
 
 ## 1. Core Directive for the Agent
 
