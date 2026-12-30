@@ -8,8 +8,6 @@
 
 > **Research Scope Note:** `WorkableProjects/Zuno` and `WorkableProjects/ChemistryWorks` were not publicly reachable/indexed during external verification, so all existing repo paths and `0.1`/`0.2` status items below are preserved verbatim from Dutch's Revision 5/6 handoff.
 
-> Note: You will be making Cold Aisle a Insider Access & Admin only game when 1.0 is done, as described in [issue 92](https://github.com/WorkableProjects/Zuno/issues/92). Yes, Cold Asile get's its own SPARK intro; heavily animated like Claude.md says.
-
 ## 0. Introducing **SPARK** — Zuno's Shared Game Engine
 
 **SPARK** = ***S*****imulation, *P*hysics, *A*udio & *R*endering *K*ernel**
@@ -42,7 +40,7 @@ Building SPARK *alongside* Cold Aisle 1.0 is faster than building Cold Aisle alo
 
 #### 2. Full Structure (All Unified MVP)
 
-```
+```text
 src/engine/ (SPARK)
 ├── core/
 │   ├── loop/
@@ -72,6 +70,7 @@ src/engine/ (SPARK)
 │       ├── events.ts                 # Typed pub/sub event bus
 │       ├── registry.ts               # Generic ID → definition registry
 │       ├── manifest.ts               # SparkGameManifest boot contract
+│       ├── config.ts                 # Feature flags, quality presets & CVars
 │       ├── jobs/
 │       │   ├── pool.ts               # Web Worker pool
 │       │   └── priority.ts           # Task scheduling & cancellation
@@ -140,22 +139,44 @@ src/engine/ (SPARK)
 │   │       │   ├── atlas.ts          # Sprite/trim-sheet packing
 │   │       │   └── procedural.ts     # Tileable noise/grid/concrete generators
 │   │       └── decals.ts             # Projected scuffs, marks, tire tracks
-│   ├── fx/
-│   │   ├── particles/
-│   │   │   ├── emitter.ts            # Reusable instanced GPU emitter
-│   │   │   ├── sparks.ts             # Electrical shorts & impact bursts
-│   │   │   ├── smoke.ts              # Steam, exhaust, dust motes
-│   │   │   └── debris.ts             # Small flying chips & scraps
-│   │   └── post/
-│   │       ├── tonemap.ts            # AgX tone mapping
-│   │       ├── exposure.ts           # Smooth auto/manual exposure
-│   │       ├── bloom.ts              # Subtle emissive glow
-│   │       ├── ao.ts                 # Contact/ambient occlusion pass
-│   │       ├── dof.ts                # Focus-mode shallow depth of field
-│   │       └── grading.ts            # LUT & color temperature curves
+│   ├── post/
+│   │   ├── tonemap.ts                # AgX tone mapping
+│   │   ├── exposure.ts               # Smooth auto/manual exposure
+│   │   ├── bloom.ts                  # Subtle emissive glow
+│   │   ├── ao.ts                     # Contact/ambient occlusion pass
+│   │   ├── dof.ts                    # Focus-mode shallow depth of field
+│   │   └── grading.ts                # LUT & color temperature curves
 │   └── debug/
 │       ├── viz.ts                    # Wireframe, bounds, overdraw heatmaps
 │       └── stats.ts                  # Draw calls, triangles, texture memory
+│
+├── vfx/                              # Dedicated visual effects engine
+│   ├── particles/
+│   │   ├── emitter.ts                # Reusable instanced GPU emitter
+│   │   ├── sparks.ts                 # Electrical shorts & impact bursts
+│   │   ├── smoke.ts                  # Steam, exhaust, dust motes
+│   │   └── debris.ts                 # Small flying chips & scraps
+│   ├── trails/
+│   │   ├── fiberPulse.ts             # Animated data/power cable pulses
+│   │   ├── ribbons.ts                # Motion trails & vehicle streaks
+│   │   └── arcs.ts                   # Electric discharge / flash arcs
+│   └── shaders/
+│       ├── library.ts                # Shared GLSL chunks & uniforms
+│       ├── heatHaze.ts               # Air distortion shimmer
+│       └── screenFx.ts               # Vignette, flicker, fade curves
+│
+├── camera/                           # Cinemachine-style virtual camera engine
+│   ├── brain.ts                      # Priority stack & smooth cross-blending
+│   ├── collision.ts                  # Wall/prop spring-arm avoidance
+│   ├── shake.ts                      # Impulse trauma shake (clamped, toggleable)
+│   ├── rails.ts                      # Spline tracks for intros & reveals
+│   ├── rigs/
+│   │   ├── firstPerson.ts            # Walk/carry view
+│   │   ├── thirdPerson.ts            # Orbit/follow view
+│   │   ├── focus.ts                  # Snap-to-object inspection view
+│   │   ├── overview.ts               # Top-down layout camera
+│   │   └── conversation.ts           # Framing for 1-on-1 talks & group meetings
+│   └── photoMode.ts                  # Free cam, FOV, DOF, filters → Gallery save
 │
 ├── physics/
 │   ├── worker/
@@ -193,9 +214,10 @@ src/engine/ (SPARK)
 │   │   ├── skeletal.ts               # SkinnedMesh & normalized bone map
 │   │   ├── mixer.ts                  # Crossfade & layer mask controller
 │   │   ├── locomotion.ts             # Idle/walk/run/carry blend trees
+│   │   ├── expressions.ts            # Posture, tension, nod, shrug, eye contact
 │   │   └── ik/
 │   │       ├── foot.ts               # Ground-level foot placement
-│   │       ├── lookAt.ts             # Head/eye tracking
+│   │       ├── lookAt.ts             # Head/eye tracking during conversations
 │   │       └── hand.ts               # Grip snapping to handles/tools
 │   ├── procedural/
 │   │   ├── springs.ts                # Sway, recoil, door bounce, breath
@@ -203,7 +225,6 @@ src/engine/ (SPARK)
 │   │   └── reveal.ts                 # Unpack/float-upward placement animations
 │   └── cinematics/
 │       ├── timeline.ts               # Keyframe tracks & event cues
-│       ├── cameraRail.ts             # Smooth spline intro/menu pans
 │       └── transitions.ts            # Cut, blend, ease-to-player handoff
 │
 ├── audio/
@@ -225,7 +246,7 @@ src/engine/ (SPARK)
 │       │   ├── foley.ts              # Material footsteps, drops & clicks
 │       │   └── ui.ts                 # Subtle hover, press, snap, error ticks
 │       ├── ambient/
-│       │   ├── zones.ts              # Room tone, HVAC hum & weather beds
+│       │   ├── zones.ts              # Room tone, ambient hum & weather beds
 │       │   └── crossfade.ts          # Smooth indoor/outdoor blending
 │       ├── music/
 │       │   ├── stems.ts              # Adaptive layered loop playback
@@ -233,28 +254,82 @@ src/engine/ (SPARK)
 │       │   └── loudness.ts           # LUFS target trim & anti-peak guard
 │       └── voice/
 │           ├── runner.ts             # Clips & subtitle timing sync
+│           ├── barks.ts              # Context-aware agent bark selector
 │           └── filters.ts            # Phone/radio/intercom EQ chain
 │
-├── input/
+├── input/                            # PC + Xbox + PS5 DualSense + Haptics
 │   ├── devices/
 │   │   ├── keyboard.ts               # Key state, remapping & conflict check
-│   │   ├── mouse.ts                  # Delta, wheel, smoothing & sensitivity
-│   │   ├── gamepad.ts                # Deadzones, curves, glyphs & rumble
+│   │   ├── mouse.ts                  # Raw delta, wheel, smoothing & sensitivity
+│   │   ├── gamepad/
+│   │   │   ├── detector.ts           # Auto-detect Xbox / PS5 DualSense / Generic
+│   │   │   ├── glyphs.ts             # Dynamic button prompts (KB / Xbox / PS)
+│   │   │   ├── xbox.ts               # XInput mapping + Impulse Trigger check
+│   │   │   ├── dualsense.ts          # WebHID DualSense / Edge (Chromium desktop, USB/BT)
+│   │   │   └── calibration.ts        # Deadzones, response curves, drift trim
 │   │   └── touch.ts                  # Virtual sticks & tap/pinch gestures
 │   ├── mapping/
-│   │   ├── actions.ts                # Named actions ("interact", "use", "jump")
-│   │   ├── contexts.ts               # Menu / Walk / Carry / Focus / Vehicle modes
+│   │   ├── actions.ts                # Named actions ("interact", "use", "talk")
+│   │   ├── contexts.ts               # Menu / Walk / Carry / Focus / Vehicle / Talk
+│   │   ├── chords.ts                 # Hold/double-tap/radial modifiers
 │   │   └── tools.ts                  # Radial tool belt & held-item slots
-│   ├── camera/
-│   │   ├── pointerLock.ts            # Safe lock + non-trapping drag fallback
-│   │   ├── shake.ts                  # Subtle impulse trauma shake
-│   │   └── rigs/
-│   │       ├── firstPerson.ts        # Walk/carry view
-│   │       ├── thirdPerson.ts        # Orbit/follow view
-│   │       ├── focus.ts              # Snap-to-part & bench inspection
-│   │       └── overview.ts           # Top-down building/layout camera
-│   ├── haptics.ts                    # Subtle vibration patterns
-│   └── accessibility.ts              # FOV, reduced motion, colorblind LUTs
+│   ├── haptics/
+│   │   ├── router.ts                 # Unified haptic event → best available device
+│   │   ├── standard.ts               # Gamepad dual-rumble (Chrome/Edge/Safari)
+│   │   ├── xboxTriggers.ts           # trigger-rumble (left/right, Chrome/Edge 126+)
+│   │   ├── dualsenseTriggers.ts      # 10-zone adaptive triggers (Resistance/Weapon/Buzz)
+│   │   ├── dualsenseLights.ts        # Lightbar, player LEDs & mic LED state colors
+│   │   ├── presets.ts                # Click, snap, heavy thud, fault buzz, resistance
+│   │   └── safety.ts                 # Auto-reset triggers on blur/disconnect/unload
+│   ├── pointerLock.ts                # Safe lock + non-trapping drag fallback
+│   └── accessibility.ts              # FOV, invert, one-hand, reduced motion
+│
+├── ai/                               # General-purpose agent & RDR2/GTA-style social engine
+│   ├── decision/
+│   │   ├── fsm.ts                    # Finite state machines
+│   │   ├── behaviorTrees.ts          # Selector/sequence/guard nodes
+│   │   └── utility.ts                # Need- & mood-based action scoring
+│   ├── life/
+│   │   ├── schedules.ts              # Daily routines & activity transitions
+│   │   ├── needs.ts                  # Generic agent meters (energy, stress, mood, etc.)
+│   │   ├── personality.ts            # Trait axes (-1..+1: integrity, grit, tact, ego, loyalty)
+│   │   └── senses.ts                 # Vision cones, hearing radius & proximity
+│   ├── social/
+│   │   ├── memory/
+│   │   │   ├── episodic.ts           # Per-agent log of past player actions & events
+│   │   │   ├── decay.ts              # Time decay (minor events fade; major events stick)
+│   │   │   └── sentiment.ts          # Trust, respect, fear, resentment & affinity scores
+│   │   ├── reputation/
+│   │   │   ├── personal.ts           # Player style/honor score (fair vs. ruthless)
+│   │   │   ├── group.ts              # Team/faction/community-wide morale & cohesion
+│   │   │   └── external.ts           # Broader public reputation score
+│   │   ├── witnesses/
+│   │   │   ├── detector.ts           # Who actually saw or heard an action happen
+│   │   │   ├── gossip.ts             # Timed rumor spread across connected agents
+│   │   │   └── fallout.ts            # Downstream reactions (loyalty, grudges, leaks, exits)
+│   │   ├── interaction/
+│   │   │   ├── verbs.ts              # Configurable verbs (greet, praise, confront, defuse, etc.)
+│   │   │   ├── dialogue.ts           # Branching runner gated by memory, traits & reputation
+│   │   │   └── bodyLanguage.ts       # Drives posture, gaze & voice bark tone
+│   │   └── outcomes/
+│   │       ├── feedback.ts           # Structured check-ins, warnings, rewards & status changes
+│   │       └── separation.ts         # Generic removal/dismissal modes (private, mutual, public, hostile)
+│   └── factions/
+│       ├── standing.ts               # Faction/group attitudes & rivalry rules
+│       └── relations.ts              # Cross-agent friendships, alliances & cliques
+│
+├── economy/                          # Reusable financial & market engine
+│   ├── ledger.ts                     # Double-entry transaction log & balances
+│   ├── pricing.ts                    # Demand/supply curves, markups & discounts
+│   ├── depreciation.ts               # Age/wear curves
+│   ├── contracts.ts                  # Agreements, SLAs, penalties & bonuses
+│   └── billing.ts                    # Recurring bills, interest, late fees & credit
+│
+├── scripting/                        # Data-driven story, event & tutorial graphs
+│   ├── graph.ts                      # JSON node runner (triggers → checks → actions)
+│   ├── conditions.ts                 # State/memory/reputation/time predicates
+│   ├── quests.ts                     # Objectives, tutorials & ask-before-skip hooks
+│   └── cutscenes.ts                  # Orchestrates camera + dialogue + audio cues
 │
 ├── world/
 │   ├── layout/
@@ -272,29 +347,14 @@ src/engine/ (SPARK)
 │   │   └── props.ts                  # Doors, switches, drawers, breakables
 │   ├── systems/
 │   │   ├── time.ts                   # Calendar, day/night, seasons, sleep skip
-│   │   ├── pickups.ts                # Containers, stacks, weight, crates
-│   │   ├── economy.ts                # Generic ledger, pricing curves, taxes
-│   │   └── objectives.ts             # Quest/tutorial step tracker & markers
-│   ├── nav/
-│   │   ├── grid/
-│   │   │   ├── occupancy.ts          # Dynamic 2D grid (< 1 ms re-bake)
-│   │   │   └── navmesh.ts            # Multi-floor stair/elevator links
-│   │   ├── pathfinding.ts            # A* / JPS routing
-│   │   ├── steering.ts               # Crowd avoidance & smooth turns
-│   │   └── rescue.ts                 # Anti-trap unstuck & safe-spawn rescue
-│   └── ai/
-│       ├── decision/
-│       │   ├── fsm.ts                # Finite state machines
-│       │   ├── behaviorTrees.ts      # Selector/sequence/guard nodes
-│       │   └── utility.ts            # Need-based action scoring
-│       ├── life/
-│       │   ├── schedules.ts          # Daily routines & shift handoffs
-│       │   ├── needs.ts              # Reusable energy/hunger/hygiene meters
-│       │   └── senses.ts             # Vision cones, hearing & memory
-│       └── social/
-│           ├── dialogue.ts           # Branching runner & condition tags
-│           ├── memory.ts             # Recent events & conversation flags
-│           └── factions.ts           # Reputation & rival rules
+│   │   └── pickups.ts                # Containers, stacks, weight, crates
+│   └── nav/
+│       ├── grid/
+│       │   ├── occupancy.ts          # Dynamic 2D grid (< 1 ms re-bake)
+│       │   └── navmesh.ts            # Multi-floor stair/elevator links
+│       ├── pathfinding.ts            # A* / JPS routing
+│       ├── steering.ts               # Crowd avoidance & smooth turns
+│       └── rescue.ts                 # Anti-trap unstuck & safe-spawn rescue
 │
 ├── logo-intro/                       # Dedicated SPARK × Game custom logo intro engine (REQUIRED per game)
 │   ├── contract.ts                   # SparkLogoIntroPlugin interface (each game supplies its own animation)
@@ -315,7 +375,7 @@ src/engine/ (SPARK)
 │   ├── menus/
 │   │   ├── mainMenu.ts               # Live 3D backdrop + slot select
 │   │   └── screens/
-│   │       ├── settings.ts           # Graphics/audio/input/access UI
+│   │       ├── settings.ts           # Graphics/audio/input/haptics/access UI
 │   │       ├── pause.ts              # Resume/save/exit
 │   │       ├── slots.ts              # Load/save/delete/export picker
 │   │       └── info.ts               # Credits, changelog, error boundary
@@ -371,6 +431,12 @@ src/engine/ (SPARK)
 │   └── legal/
 │       └── credits.ts                # CC0/CC-BY CREDITS.json validator
 │
+├── telemetry/                        # Diagnostics, metrics & balance tracking
+│   ├── logger.ts                     # Structured leveled logs & ring buffer
+│   ├── crashes.ts                    # Error boundary & unhandled-rejection capture
+│   ├── balance.ts                    # Economy source/sink & pacing snapshots
+│   └── heatmaps.ts                   # Optional playtest position/interaction logs
+│
 ├── platform/
 │   ├── net/
 │   │   ├── transport.ts              # WebSocket/WebRTC + reconnect
@@ -406,7 +472,21 @@ src/games/coldaisle/                  # COLD AISLE GAME LAYER (Built ON TOP of S
 ├── trophyData.ts                     # 350+ Cold Aisle trophies & emblems
 └── BLOCKERS.md                       # Open external assets, licenses, and deferred items
 
-
+# Notes:
+# - `ai/` stays 100% game-agnostic so every Zuno game plugs into it with its own labels:
+#   • Cold Aisle maps `social/interaction/` & `social/outcomes/` to staff talks, praise, reprimands,
+#     1-on-1 check-ins, PIPs, raises, and how you fire people (private + severance vs. public/hostile),
+#     with witnesses spreading rumors through `gossip.ts` to impact morale, hiring, and company reputation.
+#   • Future games (e.g., Gridiron GM) reuse the exact same `ai/` engine for locker-room chemistry,
+#     trades/cuts, press conferences, fan approval, and player trust — zero engine rewrites.
+# - `input/` haptics follow real browser support automatically via `haptics/router.ts`:
+#   • `dual-rumble`: Chrome 68+, Edge 15+, Opera 55+, Safari 16.4+, Chrome Android 68+ (no Firefox).
+#   • Xbox `trigger-rumble`: Chrome 126+, Edge 126+, Opera 112+, Chrome Android 126+ (no Firefox/Safari).
+#   • PS5 DualSense / Edge (WebHID): desktop Chrome/Edge/Opera (USB or BT) for 10-zone adaptive triggers,
+#     RGB lightbar, LEDs, gyro, touchpad & compatibility rumble (browsers cannot drive voice-coil HD
+#     haptics over the audio channel). `haptics/safety.ts` MUST reset triggers on disconnect/unload.
+# - `economy/`, `camera/`, `vfx/`, `scripting/`, and `telemetry/` are all reusable across Cold Aisle,
+#   Gridiron GM, and every future Zuno game — zero duplicated boilerplate.
 ```
 
 #### 3. Rules for Using SPARK
@@ -428,8 +508,6 @@ src/games/coldaisle/                  # COLD AISLE GAME LAYER (Built ON TOP of S
 8. **Budget Enforcement:** Any PR that pushes a game past its target (`≤ 100` draw calls, `≤ 500K` tris, `60 fps @ 1080p`, `< 30 MB` initial load) must be caught by `qa/automated/budgets.ts` before merge.
 
 9. **Mandatory Unique SPARK Logo Intro (Per-Game Rule):** Every game built on SPARK **must** implement its own custom `bootIntro/` plugin for `src/engine/logo-intro/` using the official SPARK logos in **`~/public/SPARK`**. No two games share a generic logo animation—each game themes the SPARK logo around its own identity (e.g., **Cold Aisle** uses a datacenter/server-rack/LED/fiber-pulse SPARK intro; **Gridiron GM (GGM)** uses a football-based SPARK animation on bootup).
-
-10. Any game using SPARK must have the logo put onto its **PlayPage**, but not when scrolling down like GGM's with the PS/XBOX logos.
 
 **Why this separation matters:** When a game after Cold Aisle (including GGM later on) starts, it plugs straight into `src/engine/` and immediately gets **AgX daylight lighting, Jolt physics boxes, non-trapping 3-mode controls, HRTF spatial audio, two-tab save locks, custom intro, and live 3D main menu**—with zero copy-pasting.
 
