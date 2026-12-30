@@ -61,6 +61,10 @@ Release **`0.2` (Wave 1 complete)** is playable and buildable on `coldaisle/v1`.
 - [x] Audited `prompt-phrases.md` (330 phrases) and `references/` (16 sheets); logged Wave 2–5 deferrals & open external items in `src/games/coldaisle/BLOCKERS.md`.
 - [x] Wave 1 automated verification: golden `0.1` save migration, 100K-command deterministic fuzz test, 10-era soak test, all 24 engine invariant/math tests, zero forbidden non-deterministic calls in `sim/`, and full `tsc --noEmit && vite build`.
 
+**Known Bugs & Architecture Notes (Dec 29, 2026 Playtest)**
+- [ ] **Bug — Tutorial `E` to Bench:** Pressing `E` during the tutorial to get to the Bench does not work.
+- [ ] **Architecture warning — Full loop rewrite:** Accomplishing the **new gameplay loop** (life needs, personal care, early 9-to-5 job, real shipping/Jolt boxes, movable room objects, 3-mode non-trapping controls, Zuno OS, 24 engines) may require **rewriting the full `0.1` loop from the ground up** rather than patching on top of the `0.1` flow.
+
 **Done in `0.1`**
 - [x] The room: walk, look, step up to the bench and sit down at the computer, with mouse, touch, keys or pad. Overview from above. A list instead of the room on devices without WebGL2.
 - [x] Building by hand: 13 jobs from the case to the power button. Parts are carried to their place, paste is rubbed on, plugs are pulled in one by one, the lid is pressed shut, the system comes from a USB stick.
