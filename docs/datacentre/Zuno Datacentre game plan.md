@@ -8,7 +8,7 @@
 
 > **Research Scope Note:** `WorkableProjects/Zuno` and `WorkableProjects/ChemistryWorks` were not publicly reachable/indexed during external verification, so all existing repo paths and `0.1`/`0.2` status items below are preserved verbatim from Dutch's Revision 5/6 handoff.
 
-> Note: You will be making Cold Aisle a Insider Access & Admin only game when 1.0 is done, as described in [issue 92](https://github.com/WorkableProjects/Zuno/issues/92). 
+> Note: You will be making Cold Aisle a Insider Access & Admin only game when 1.0 is done, as described in [issue 92](https://github.com/WorkableProjects/Zuno/issues/92). Yes, Cold Asile get's its own SPARK intro; heavily animated like Claude.md says.
 
 ## 0. Introducing **SPARK** — Zuno's Shared Game Engine
 
