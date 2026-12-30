@@ -6,34 +6,49 @@
 import type { PickTarget } from "./api";
 import type { AABB, RoomBounds } from "./collision";
 import type { PlotId } from "../types";
+import {
+  DEFAULT_BENCH_POS,
+  DEFAULT_BOX_STACK_POS,
+  DEFAULT_BREAKER_POS,
+  DEFAULT_CRATE_POS,
+  DEFAULT_DESK_POS,
+  DEFAULT_HERO_LOCAL,
+  DEFAULT_MODEL_POS,
+  DEFAULT_ROOM_DIMENSIONS,
+  DEFAULT_SHELF_POS,
+  DEFAULT_SPAWN_POSE,
+  DEFAULT_STOOL_POS,
+  DEFAULT_THERM_POS,
+  type RoomLayoutState,
+} from "../sim/schema";
 
-export const ROOM_W = 8.4; // interior X: -4.2 .. +4.2
-export const ROOM_D = 7.0; // interior Z: -3.5 .. +3.5
-export const WALL_H = 3.1; // real garage ceiling >= 2.7 m
-export const WALL_T = 0.24;
-export const EXPAND_W = 2.4; // pushes left wall from -4.2 to -6.6
+export const ROOM_W = DEFAULT_ROOM_DIMENSIONS.roomW; // interior X: -4.2 .. +4.2
+export const ROOM_D = DEFAULT_ROOM_DIMENSIONS.roomD; // interior Z: -3.5 .. +3.5
+export const WALL_H = DEFAULT_ROOM_DIMENSIONS.wallH; // real garage ceiling >= 2.7 m
+export const WALL_T = DEFAULT_ROOM_DIMENSIONS.wallT;
+export const EXPAND_W = DEFAULT_ROOM_DIMENSIONS.expandW; // pushes left wall from -4.2 to -6.6
 
-export const DOOR_X = 2.15;
-export const DOOR_W = 0.96;
-export const DOOR_H = 2.1;
+export const DOOR_X = DEFAULT_ROOM_DIMENSIONS.doorX;
+export const DOOR_W = DEFAULT_ROOM_DIMENSIONS.doorW;
+export const DOOR_H = DEFAULT_ROOM_DIMENSIONS.doorH;
 
-export const WINDOW_X = -1.1;
-export const WINDOW_Y = 2.28;
-export const WINDOW_W = 2.6;
-export const WINDOW_H = 0.96;
+export const WINDOW_X = DEFAULT_ROOM_DIMENSIONS.windowX;
+export const WINDOW_Y = DEFAULT_ROOM_DIMENSIONS.windowY;
+export const WINDOW_W = DEFAULT_ROOM_DIMENSIONS.windowW;
+export const WINDOW_H = DEFAULT_ROOM_DIMENSIONS.windowH;
 
-export const BENCH_POS = { x: -1.15, z: -2.62, w: 2.24, d: 0.98, h: 0.88 } as const;
-export const HERO_LOCAL = { x: -0.18, z: -0.04 } as const; // relative to bench top center
-export const MODEL_POS = { x: 0.62, z: -2.62, w: 0.52, d: 0.52, plinthH: 0.92 } as const;
-export const DESK_POS = { x: 2.08, z: -2.66, w: 1.72, d: 0.82, h: 0.76 } as const;
-export const SHELF_POS = { x: -3.84, z: -0.15, w: 0.56, d: 2.2, h: 2.05 } as const;
-export const STOOL_POS = { x: 3.42, z: -2.72, r: 0.24, h: 0.52 } as const;
-export const BOX_STACK_POS = { x: -3.55, z: 2.35, w: 0.72, d: 0.72, h: 0.88 } as const;
-export const BREAKER_POS = { x: 4.18, z: -0.95, y: 1.52 } as const;
-export const THERM_POS = { x: 4.18, z: -1.95, y: 1.52 } as const;
+export const BENCH_POS = DEFAULT_BENCH_POS;
+export const HERO_LOCAL = DEFAULT_HERO_LOCAL; // relative to bench top center
+export const MODEL_POS = DEFAULT_MODEL_POS;
+export const DESK_POS = DEFAULT_DESK_POS;
+export const SHELF_POS = DEFAULT_SHELF_POS;
+export const STOOL_POS = DEFAULT_STOOL_POS;
+export const BOX_STACK_POS = DEFAULT_BOX_STACK_POS;
+export const BREAKER_POS = DEFAULT_BREAKER_POS;
+export const THERM_POS = DEFAULT_THERM_POS;
 
 /** Where deliveries are put down: beside the desk, seen when you stand up. */
-export const CRATE_POS = { x: 3.3, z: -1.2, w: 0.62, d: 0.5 } as const;
+export const CRATE_POS = DEFAULT_CRATE_POS;
 
 /**
  * How far back to stand at the bench, and how high to look, so that the case and its open lid lie between `top` and `bottom` of a picture
@@ -45,12 +60,31 @@ export function benchFrame(width: number, height: number, tan: number, top: numb
 }
 const BENCH_BACK = 1.9;
 
-export const SPAWN_POSE = {
-  x: 1.25,
-  z: 2.25,
-  yaw: 0.34, // look north-northwest toward bench, model, and old computer
-  pitch: -0.06,
-} as const;
+export const SPAWN_POSE = DEFAULT_SPAWN_POSE;
+
+/** Converts a save-state RoomLayoutState into collision AABBs alongside perimeter walls and bulk hardware. */
+export function buildRoomBoxesFromLayout(layout: RoomLayoutState, hardwareBoxes: readonly AABB[] = []): AABB[] {
+  const expandX = layout.expanded ? -EXPAND_W : 0;
+  const minX = -ROOM_W / 2 + expandX;
+  const maxX = ROOM_W / 2;
+  const minZ = -ROOM_D / 2;
+  const maxZ = ROOM_D / 2;
+  const boxes: AABB[] = [
+    { id: "wall-north", minX: minX - WALL_T, maxX: maxX + WALL_T, minY: 0, maxY: WALL_H, minZ: minZ - WALL_T, maxZ: minZ },
+    { id: "wall-south", minX: minX - WALL_T, maxX: maxX + WALL_T, minY: 0, maxY: WALL_H, minZ: maxZ, maxZ: maxZ + WALL_T },
+    { id: "wall-west", minX: minX - WALL_T, maxX: minX, minY: 0, maxY: WALL_H, minZ: minZ - WALL_T, maxZ: maxZ + WALL_T },
+    { id: "wall-east", minX: maxX, maxX: maxX + WALL_T, minY: 0, maxY: WALL_H, minZ: minZ - WALL_T, maxZ: maxZ + WALL_T },
+  ];
+  for (const obj of layout.objects) {
+    if (!obj.solid) continue;
+    const rotated = Math.abs(Math.abs(obj.yaw) - Math.PI / 2) < 0.05;
+    const hw = (rotated ? obj.d : obj.w) / 2;
+    const hd = (rotated ? obj.w : obj.d) / 2;
+    boxes.push({ id: obj.id, minX: obj.x - hw, maxX: obj.x + hw, minY: obj.y ?? 0, maxY: (obj.y ?? 0) + obj.h, minZ: obj.z - hd, maxZ: obj.z + hd });
+  }
+  for (const h of hardwareBoxes) boxes.push(h);
+  return boxes;
+}
 
 export interface PlotLayout {
   readonly id: PlotId;

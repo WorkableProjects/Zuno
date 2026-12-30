@@ -5,6 +5,7 @@
  * Table rows are readonly. GameState is plain JSON that the engine mutates in place.
  */
 import type { RngState } from "./sim/math";
+import type { EnginesState, GodModeState, RoomLayoutState } from "./sim/schema";
 
 // ───────────────────────── Ids ─────────────────────────
 
@@ -751,4 +752,10 @@ export interface GameState {
   carried: { finishedBefore: boolean; trophies: string[] };
   offline: { last: OfflineReport | null };
   settings: SaveSettings;
+  /** Cold Aisle 0.2+: movable room furniture & physics boxes. Missing in 0.1 saves. */
+  roomLayout?: RoomLayoutState;
+  /** Cold Aisle 0.2+: modular 24-engine envelope, shipping queue, command log, 2.0 expansion hook. Missing in 0.1 saves. */
+  engines?: EnginesState;
+  /** Cold Aisle 0.2+: QA / God mode speed and usage flag. Missing in 0.1 saves. */
+  godMode?: GodModeState;
 }

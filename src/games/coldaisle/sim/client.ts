@@ -70,9 +70,11 @@ export function createSimClient(initial: GameState, options: { useWorker?: boole
   const timer = globalThis.setInterval(() => {
     if (dead || worker) return;
     const now = performance.now();
-    accumulated += Math.min(0.25, Math.max(0, (now - lastTime) / 1000));
+    const speed = state.godMode?.speed ?? 1;
+    accumulated += Math.min(0.25, Math.max(0, (now - lastTime) / 1000)) * speed;
     lastTime = now;
-    let ticks = Math.min(2, Math.floor(accumulated / 0.1));
+    const maxTicks = speed > 1 ? Math.min(200, speed * 2) : 2;
+    let ticks = Math.min(maxTicks, Math.floor(accumulated / 0.1));
     if (ticks === 0) return;
     accumulated -= ticks * 0.1;
     const events: SimEvent[] = [];

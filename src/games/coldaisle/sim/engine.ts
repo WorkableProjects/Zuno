@@ -1,8 +1,8 @@
-import { PART_BY_ID, PLOTS, RESEARCH } from "../data";
+import { PART_BY_ID, PARTS, PLOTS, RESEARCH } from "../data";
 import type { Action, ActionResult, CreateState } from "./api";
-import type { GameState, PartItem } from "../types";
+import type { EraId, GameState, PartDef, PartItem, SlotKind } from "../types";
 import { createState as newState } from "./state";
-import { next } from "./math";
+import { cap, next } from "./math";
 import { PREDICT_DOLLARS } from "../economy/market";
 import { COOLING, POWER, plantCost } from "../economy/facility";
 import { newServerAction, fitPartAction, removePartAction, pasteAction, cableAction, closeCaseAction, installSystemAction, powerAction, stepServers } from "./servers";
@@ -16,6 +16,11 @@ import { buyHardwareAction, crated, deliver, unpackAction } from "./fleet";
 import { syncFeats } from "./feats";
 import { offline } from "./offline";
 import { isPolite } from "../data/talk";
+import { poseToSolidRect } from "./pathfinding";
+import { DEFAULT_ROOM_DIMENSIONS, createDefaultEnginesState, createDefaultRoomLayout, type ShippingOrder } from "./schema";
+
+const SHIPPING_ETA_TICKS = { ground: 120, express: 40, freight_liftgate: 200 } as const;
+const godFlag = (s: GameState) => { if (!s.godMode) s.godMode = { used: true, speed: 1 }; else s.godMode.used = true; };
 
 export const createState: CreateState = newState;
 const reject = (reason: import("./api").ReasonCode): { result: ActionResult; events: import("./api").SimEvent[] } => ({ result: { ok: false, reason }, events: [{ type: "refused", reason }] });
@@ -63,6 +68,149 @@ function act(s: GameState, action: Action) {
     case "settings": {s.settings={...s.settings,...action.settings};return ok;}
     case "trophiesKnown": case "readFirstWords": case "watchModel": return ok;
     case "talk": { if (isPolite(action.text)) s.feats.count.politeWords++; return ok; }
+    case "moveRoomObject": {
+      if (!Number.isFinite(action.x) || !Number.isFinite(action.z) || (action.yaw !== undefined && !Number.isFinite(action.yaw))) return reject("invalid");
+      const layout = (s.roomLayout ??= createDefaultRoomLayout(false));
+      const obj = layout.objects.find((o) => o.id === action.id);
+      if (!obj) return reject("unknown");
+      if (!obj.movable) return reject("invalid");
+      const nextYaw = action.yaw ?? obj.yaw;
+      const cand = { ...obj, x: action.x, z: action.z, yaw: nextYaw };
+      const rect = poseToSolidRect(cand);
+      const minX = -DEFAULT_ROOM_DIMENSIONS.roomW / 2 - (layout.expanded ? DEFAULT_ROOM_DIMENSIONS.expandW : 0);
+      const maxX = DEFAULT_ROOM_DIMENSIONS.roomW / 2;
+      const minZ = -DEFAULT_ROOM_DIMENSIONS.roomD / 2;
+      const maxZ = DEFAULT_ROOM_DIMENSIONS.roomD / 2;
+      if (rect.minX < minX || rect.maxX > maxX || rect.minZ < minZ || rect.maxZ > maxZ) return reject("space");
+      if (cand.solid) {
+        for (const other of layout.objects) {
+          if (other.id === cand.id || !other.solid) continue;
+          const r2 = poseToSolidRect(other);
+          if (rect.minX < r2.maxX - 0.005 && rect.maxX > r2.minX + 0.005 && rect.minZ < r2.maxZ - 0.005 && rect.maxZ > r2.minZ + 0.005) return reject("space");
+        }
+      }
+      obj.x = cand.x; obj.z = cand.z; obj.yaw = cand.yaw;
+      return ok;
+    }
+    case "queueShipping": {
+      if (!Number.isFinite(action.qty) || action.qty < 1 || !Number.isFinite(action.weightKg) || action.weightKg < 0) return reject("invalid");
+      const engines = (s.engines ??= createDefaultEnginesState());
+      const order: ShippingOrder = {
+        id: `ship-${s.nextUid++}`,
+        tier: action.tier,
+        orderedAtTick: s.clock.tick,
+        etaTick: s.clock.tick + SHIPPING_ETA_TICKS[action.tier],
+        cargoWeightKg: action.weightKg,
+        boxType: action.boxType,
+        fragile: !!action.fragile,
+        contents: [{ sku: action.sku, qty: Math.floor(action.qty), ...(action.isPreBuilt ? { isPreBuilt: true } : {}) }],
+      };
+      engines.shippingQueue.push(order);
+      return ok;
+    }
+    case "godGrantMoney": {
+      if (!Number.isFinite(action.amount) || action.amount <= 0) return reject("invalid");
+      godFlag(s); s.money = cap(s.money + action.amount); s.lifetime.money = cap(s.lifetime.money + action.amount);
+      return ok;
+    }
+    case "godGrantResearch": {
+      if (!Number.isFinite(action.amount) || action.amount <= 0) return reject("invalid");
+      godFlag(s); s.researchPoints = cap(s.researchPoints + action.amount);
+      return ok;
+    }
+    case "godSetEra": {
+      const e = Math.floor(action.era) as EraId;
+      if (e < 1 || e > 10) return reject("invalid");
+      godFlag(s); s.era = e;
+      if (e > s.feats.best.era) s.feats.best.era = e;
+      if (s.feats.eraAtS[e] === undefined) s.feats.eraAtS[e] = s.clock.playedS;
+      events.push({ type: "era", era: e });
+      return ok;
+    }
+    case "godAdvanceTime": {
+      if (!Number.isFinite(action.seconds) || action.seconds <= 0) return reject("invalid");
+      godFlag(s);
+      const ticks = Math.min(36_000, Math.round(action.seconds * 10));
+      for (let i = 0; i < ticks; i++) {
+        const sub = step(s);
+        if (i >= ticks - 5) events.push(...sub);
+      }
+      return ok;
+    }
+    case "godUnpackAll": {
+      godFlag(s);
+      const list = [...(s.crates ?? [])];
+      for (const c of list) events.push(...unpackAction(s, c.uid).events);
+      return ok;
+    }
+    case "godCompleteTraining": {
+      if (!s.training) return reject("notNow");
+      godFlag(s);
+      s.training.doneTF = s.training.needTF;
+      stepTraining(s, 0.1, Math.max(1, companyNow(s).trainTF), companyNow(s).effects, events);
+      return ok;
+    }
+    case "godFillBench": {
+      godFlag(s);
+      if (s.benchUid === null || !s.servers.some((x) => x.uid === s.benchUid)) newServerAction(s);
+      const srv = s.servers.find((x) => x.uid === s.benchUid)!;
+      if (srv.closed && !srv.powered) srv.closed = false;
+      const pickBest = (slot: SlotKind, okFn: (p: PartDef) => boolean = () => true) =>
+        PARTS.filter((p) => p.era <= s.era && p.slot === slot && okFn(p)).sort((a, b) => a.price - b.price)[0];
+      const give = (def: PartDef | undefined) => {
+        if (!def) return null;
+        const uid = s.nextUid++;
+        s.inventory.push({ uid, partId: def.id, wear: 0, used: false, locked: false, fake: false, ransomware: false, burned: false });
+        return uid;
+      };
+      if (!srv.slots.chassis) { const u = give(pickBest("chassis")); if (u) fitPartAction(s, srv.uid, u); }
+      if (!srv.slots.board) { const u = give(pickBest("board")); if (u) fitPartAction(s, srv.uid, u); }
+      const bDef = srv.slots.board ? PART_BY_ID.get(srv.slots.board.partId) : undefined;
+      if (!srv.slots.processor) {
+        const u = give(pickBest("processor", (p) => p.slot === "processor" && bDef?.slot === "board" && p.socket === bDef.socket));
+        if (u) fitPartAction(s, srv.uid, u);
+      }
+      if (!srv.slots.cooler) { const u = give(pickBest("cooler")); if (u) fitPartAction(s, srv.uid, u); }
+      if (!srv.slots.memory.some(Boolean)) {
+        const u = give(pickBest("memory", (p) => p.slot === "memory" && bDef?.slot === "board" && p.memoryGen === bDef.memoryGen));
+        if (u) fitPartAction(s, srv.uid, u);
+      }
+      if (!srv.slots.drive.some(Boolean)) { const u = give(pickBest("drive")); if (u) fitPartAction(s, srv.uid, u); }
+      if (!srv.slots.psu) {
+        const psu = PARTS.filter((p) => p.era <= s.era && p.slot === "psu").sort((a, b) => b.price - a.price)[0];
+        const u = give(psu); if (u) fitPartAction(s, srv.uid, u);
+      }
+      if (!srv.slots.cable) { const u = give(pickBest("cable")); if (u) fitPartAction(s, srv.uid, u); }
+      if (srv.paste === null || srv.paste < 0.9) pasteAction(s, srv.uid, 0.95);
+      for (const run of ["boardPower", "cpuPower", "drivePower", "driveData", "frontPanel"] as const) {
+        cableAction(s, srv.uid, run, true, "tidy");
+      }
+      if (srv.slots.accelerator.some(Boolean)) cableAction(s, srv.uid, "acceleratorPower", true, "tidy");
+      if (srv.slots.network) cableAction(s, srv.uid, "network", true, "tidy");
+      closeCaseAction(s, srv.uid, true);
+      installSystemAction(s, srv.uid);
+      events.push(...powerAction(s, srv.uid, true).events);
+      return ok;
+    }
+    case "godRepairAll": {
+      godFlag(s);
+      s.power.outageS = 0;
+      s.cooling.roomC = 22;
+      for (const srv of s.servers) {
+        srv.throttled = false;
+        srv.temperature = 22;
+        const fixItem = (it: PartItem | null) => { if (it) { it.wear = 0; it.burned = false; it.ransomware = false; it.locked = false; } };
+        fixItem(srv.slots.chassis); fixItem(srv.slots.board); fixItem(srv.slots.processor); fixItem(srv.slots.cooler);
+        fixItem(srv.slots.psu); fixItem(srv.slots.network); fixItem(srv.slots.cable);
+        srv.slots.memory.forEach(fixItem); srv.slots.accelerator.forEach(fixItem); srv.slots.drive.forEach(fixItem);
+      }
+      return ok;
+    }
+    case "godSetSpeed": {
+      if (![1, 5, 25, 100].includes(action.speed)) return reject("invalid");
+      s.godMode = { used: action.speed > 1 || !!s.godMode?.used, speed: action.speed };
+      return ok;
+    }
     case "inspectUsed": case "reportFake": case "buyUsed": case "unlockPart": case "scrapPart": case "overclock": case "removeMalware": case "saveBlueprint": case "deleteBlueprint": case "stamp": case "upgradeFleet": case "linkFibre": case "arrangeRack": case "setLamp": case "openCampus": case "checkpoint": case "recoverTraining": case "tune": case "safetyTest": case "quantize": case "distill": case "flagAnswer": case "fixIncident": case "surgeServe": case "forecast": case "useFeedback": case "buyNode": case "respec": case "reset": case "automate": case "choose": case "watchDenoise": case "keepImage": case "visit": case "secret": case "thermostat": case "decodeSignal": case "findNote": case "readCodex": return reject("locked");
   }
   const impossible: never = action; return impossible;
@@ -85,6 +233,17 @@ function step(s: GameState) {
   if (s.model.deployed) s.researchPoints += company.researchRate * 0.1;
   checkEraAdvance(s, company.effects, events);
   if (s.era >= 2) fillContractOffers(s);
+  if (s.engines?.shippingQueue.length) {
+    const q = s.engines.shippingQueue;
+    for (let i = q.length - 1; i >= 0; i--) {
+      if (s.clock.tick >= q[i].etaTick && !q[i].delivered) {
+        const order = q[i];
+        order.delivered = true;
+        for (const item of order.contents) deliver(s, "hardware", item.sku, item.qty);
+        q.splice(i, 1);
+      }
+    }
+  }
   syncFeats(s, company.ii, company.serving.utilisation, company.facility.pue, company.facility.heatW, 0.1, events);
   s.trust.uptime = company.facility.powerFactor;
   return events;

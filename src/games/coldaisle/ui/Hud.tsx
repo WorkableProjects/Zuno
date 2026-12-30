@@ -2,7 +2,7 @@
  * Single top HUD line (cash, tokens/s, tightest limit button opening the ten limits drawer),
  * plus the title plate target and save indicator.
  */
-import { AlertTriangle, Cpu, Gauge, Monitor, Save, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Cpu, Gauge, Monitor, Save, SlidersHorizontal, Zap } from "lucide-react";
 import type { View } from "../sim/api";
 import type { SaveStatus } from "../persist/useAutosave";
 import { LIMIT_META } from "./fixtures";
@@ -14,6 +14,7 @@ export function Hud({
   saveStatus,
   onOpenLimits,
   onOpenComputer, onOpenRoom,
+  onOpenGod,
   onSave,
   onExit,
   arriving = false,
@@ -23,6 +24,7 @@ export function Hud({
   onOpenLimits: () => void;
   onOpenRoom: () => void;
   onOpenComputer: () => void;
+  onOpenGod?: () => void;
   onSave: () => void;
   onExit: () => void;
   arriving?: boolean;
@@ -72,6 +74,18 @@ export function Hud({
           <Cpu size={16} strokeWidth={2} aria-hidden="true" />
           <span className="ca-hide-sm">Bench</span>
         </button>
+        {onOpenGod && (
+          <button
+            type="button"
+            className={`ca-btn ca-btn-compact ca-god-btn${(view.godMode?.speed ?? 1) > 1 ? " is-fast" : ""}`}
+            onClick={onOpenGod}
+            aria-label="Open God mode"
+            title="God mode (G)"
+          >
+            <Zap size={16} strokeWidth={2} aria-hidden="true" />
+            <span className="ca-hide-sm">{(view.godMode?.speed ?? 1) > 1 ? `${view.godMode!.speed}x` : "God"}</span>
+          </button>
+        )}
         <button
           type="button"
           className="ca-btn ca-btn-compact"

@@ -19,7 +19,9 @@ import type { EraId, ScaleId } from "./types";
 import { PARTS, PLOTS, HARDWARE, SKILLS } from "./data";
 import { caEarned } from "./trophies";
 import type { CaSound } from "./audio/caSound";
-import type { HandSound } from "./audio/plan";
+import { MUSIC_TRACKS, musicTrackGain, type HandSound, type MusicTrackMeta } from "./audio/plan";
+import { getVolume, isMuted, perceptualGain, subscribeMuted } from "../../lib/audio";
+import { GodModeDrawer } from "./ui/GodMode";
 import { BOOT_WORDS, REFUSED, crateName, guide, type WorkTab } from "./ui/guide";
 import { Computer } from "./ui/Computer";
 import type { ProgramId, Sample } from "./ui/programs";
@@ -51,7 +53,7 @@ interface Props {
 }
 
 type Screen = "title" | "slots" | "game";
-type DrawerKind = "none" | "limits" | "work" | "computer";
+type DrawerKind = "none" | "limits" | "work" | "computer" | "god";
 /** Steps worth keeping at once; the rest is kept every 15 seconds. */
 const KEEP = new Set<Action["type"]>(["power", "deploy", "stopTraining", "startTraining", "acceptContract", "buyPlot", "unpack"]);
 /** Metres between two footsteps. */
@@ -91,6 +93,7 @@ export function ColdAislePlay({
   const [view, setView] = useState<View>(() => createFixtureView({ era: initialEra, scale: initialScale }));
   const [pulse, setPulse] = useState(() => createFixturePulse(view));
   const [reach, setReach] = useState<Reach | null>(null);
+  const [musicTrack, setMusicTrack] = useState<MusicTrackMeta["id"] | "off">("midnight_meridian");
 
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<CaWalkStage | null>(null);
@@ -371,6 +374,32 @@ export function ColdAislePlay({
   useEffect(() => { soundRef.current?.view(view); }, [view]);
   useEffect(() => { soundRef.current?.pulse(pulse); }, [pulse]);
   useEffect(() => { soundRef.current?.pause(inSystemMenu); }, [inSystemMenu]);
+  // Gameplay music (Midnight Meridian with measured -13.1 dB trim by default), honoring Zuno mute/volume.
+  useEffect(() => {
+    if (screen !== "game" || musicTrack === "off" || typeof Audio === "undefined") return;
+    const meta = MUSIC_TRACKS.find((t) => t.id === musicTrack);
+    if (!meta) return;
+    let disposed = false;
+    const audio = new Audio(`${import.meta.env.BASE_URL}${encodeURI(meta.file)}`);
+    audio.loop = true;
+    const syncLevel = () => {
+      const target = isMuted() || inSystemMenu ? 0 : musicTrackGain(musicTrack, perceptualGain(getVolume()) * 0.45);
+      audio.volume = target;
+      if (target === 0) audio.pause();
+      else if (!disposed) audio.play().catch(() => {});
+    };
+    syncLevel();
+    const unsub = subscribeMuted(syncLevel);
+    const onGesture = () => { if (!disposed && !isMuted() && !inSystemMenu && audio.paused) audio.play().catch(() => {}); };
+    window.addEventListener("pointerdown", onGesture, { once: true });
+    return () => {
+      disposed = true;
+      unsub();
+      window.removeEventListener("pointerdown", onGesture);
+      audio.pause();
+      audio.src = "";
+    };
+  }, [screen, musicTrack, inSystemMenu]);
   // A panel needs the mouse back.
   useEffect(() => {
     if (drawer !== "none" && document.pointerLockElement) document.exitPointerLock();
@@ -539,8 +568,8 @@ export function ColdAislePlay({
       if (e.key === "Tab" && e.target instanceof HTMLElement && e.target.closest("button, [role=button]")) return;
       const key = e.key.toLowerCase();
       if ((key === " " || key === "enter") && e.target instanceof HTMLElement && e.target.closest("button, [role=button]")) return;
-      // In a panel the keys belong to the panel, except the two that open and close one.
-      if (padBusy.current && key !== "c" && key !== "b") return;
+      // In a panel the keys belong to the panel, except the ones that open and close one.
+      if (padBusy.current && key !== "c" && key !== "b" && key !== "g") return;
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", " "].includes(key)) e.preventDefault();
       if (key === "tab" || key === "m" || key === "v") {
         e.preventDefault();
@@ -548,6 +577,7 @@ export function ColdAislePlay({
         stage?.setMode(stage.walkState().mode === "walk" ? "overview" : "walk");
       } else if (key === "c") setDrawer((d) => d === "computer" ? "none" : "computer");
       else if (key === "b") benchKey.current();
+      else if (key === "g") setDrawer((d) => d === "god" ? "none" : "god");
       else if (key === "e" || key === " ") handleUse();
       else if (key === "escape") stageRef.current?.release();
       else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(key)) {
@@ -681,9 +711,10 @@ export function ColdAislePlay({
   const hand = useCallback((name: HandSound) => soundRef.current?.hand(name), []);
   const closeDrawer = useCallback(() => setDrawer("none"), []);
   const inPanel = drawer === "work" || drawer === "computer" || (drawer === "limits" && !!lesson);
+  const coachPanel = drawer === "god" ? "none" : drawer;
   const helper = lesson
     ? <Coach step={step} input={input} inside={inPanel} onNext={goStep} onSkip={() => doAction({ type: "settings", settings: { tutorial: TUTORIAL_OVER } })}
-        watch={{ view, panel: drawer, did: (type) => did.current[type] ?? 0 }} />
+        watch={{ view, panel: coachPanel, did: (type) => did.current[type] ?? 0 }} />
     : hint ? <button type="button" key={hint.text.replace(/\d+/g, "")} className={`ca-tutorial-line${inPanel ? " is-inside" : ""}`} onClick={() => goTo(hint.tab)}>{hint.text}</button> : null;
 
   return (
@@ -725,12 +756,13 @@ export function ColdAislePlay({
             onOpenLimits={() => setDrawer(drawer === "limits" ? "none" : "limits")}
             onOpenRoom={toBench}
             onOpenComputer={() => setDrawer(drawer === "computer" ? "none" : "computer")}
+            onOpenGod={() => setDrawer(drawer === "god" ? "none" : "god")}
             onSave={() => void persistCurrent()}
             onExit={returnToTitle}
           />
 
           {!inPanel && helper}
-          {lesson && <AimFrame aims={aimsOf(lesson, view, drawer)} />}
+          {lesson && <AimFrame aims={aimsOf(lesson, view, coachPanel)} />}
           <MomentPlate list={moments} onDone={dropMoment} />
 
           {webglOk && drawer === "none" && <div className={`ca-reach-prompt${reach ? "" : " is-idle"}`} role="status" aria-live="polite">
@@ -761,6 +793,15 @@ export function ColdAislePlay({
           <ToastRail items={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))} />
 
           <LimitsDrawer open={drawer === "limits"} view={view} helper={lesson ? helper : null} onClose={() => setDrawer("none")} />
+          <GodModeDrawer
+            open={drawer === "god"}
+            view={view}
+            client={clientRef.current}
+            musicTrack={musicTrack}
+            onMusicTrack={setMusicTrack}
+            onAction={doAction}
+            onClose={() => setDrawer("none")}
+          />
           {atBench && <BenchDesk
             view={view}
             host={hostRef}

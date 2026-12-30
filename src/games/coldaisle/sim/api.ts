@@ -103,7 +103,20 @@ export type Action =
   // save and clock
   | { type: "settings"; settings: Partial<SaveSettings> }
   | { type: "trophiesKnown"; ids: string[] }
-  | { type: "wake"; offlineSeconds: number; localHour: number };
+  | { type: "wake"; offlineSeconds: number; localHour: number }
+  // 0.2 room layout & shipping
+  | { type: "moveRoomObject"; id: string; x: number; z: number; yaw?: number }
+  | { type: "queueShipping"; tier: "ground" | "express" | "freight_liftgate"; sku: string; qty: number; weightKg: number; boxType: "small" | "medium" | "large" | "pallet"; fragile?: boolean; isPreBuilt?: boolean }
+  // 0.2 God mode (QA & bug-hunting progression accelerator)
+  | { type: "godGrantMoney"; amount: number }
+  | { type: "godGrantResearch"; amount: number }
+  | { type: "godSetEra"; era: EraId }
+  | { type: "godAdvanceTime"; seconds: number }
+  | { type: "godUnpackAll" }
+  | { type: "godCompleteTraining" }
+  | { type: "godFillBench" }
+  | { type: "godRepairAll" }
+  | { type: "godSetSpeed"; speed: 1 | 5 | 25 | 100 };
 
 export type ActionType = Action["type"];
 
@@ -292,6 +305,12 @@ export interface View {
   layout: LayoutView;
   offline: OfflineReport | null;
   settings: SaveSettings;
+  /** 0.2+: active God mode speed multiplier & usage flag. */
+  godMode?: { used: boolean; speed: 1 | 5 | 25 | 100 };
+  /** 0.2+: queued physical shipments awaiting arrival. */
+  shippingQueueCount?: number;
+  /** 0.2+: count of movable objects in roomLayout. */
+  roomObjectCount?: number;
 }
 
 export interface NewGameOptions {

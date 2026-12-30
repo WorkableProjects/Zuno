@@ -1,5 +1,6 @@
 import type { GameState, FeatBest, FeatCounter, FeatFlag, FeatState, MissableId, SkillId, StepId } from "../types";
 import { rngState } from "./math";
+import { createDefaultEnginesState, createDefaultRoomLayout } from "./schema";
 import { START_MONEY } from "../economy/progress";
 import { SKILL_IDS } from "../economy/model";
 import { FIRST_CUSTOMER } from "../data";
@@ -31,5 +32,8 @@ export function createState(seed: number, options: { finishedBefore?: boolean; t
     automation, tree: { owned: [], respecReady: false }, features: [], research: [], resets: { weights: 0, patents: 0, insights: 0, releases: 0, relaunches: 0, paradigms: 0, families: 1 },
     story: { choices: {}, loanOwed: 0, firstCustomer: null, finished: false }, secrets: { notes: [], codex: [], watchingS: null }, feats: emptyFeats(),
     carried: { finishedBefore: options.finishedBefore ?? false, trophies: options.trophies ?? [] }, offline: { last: null }, settings: { notation: "short", confirmResets: true },
+    roomLayout: createDefaultRoomLayout(false),
+    engines: createDefaultEnginesState(),
+    godMode: { used: false, speed: 1 },
   };
 }

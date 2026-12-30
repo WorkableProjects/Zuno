@@ -65,3 +65,24 @@ export function roomFile(scale: ScaleId, era: EraId): string {
   return "room-closet";
 }
 
+export interface MusicTrackMeta {
+  readonly id: "bubbles" | "midnight_meridian";
+  readonly file: string;
+  readonly durationS: number;
+  readonly integratedLufs: number;
+  readonly truePeakDbfs: number;
+  /** Playback gain trim to match Cold Aisle.mp3 (-25.5 LUFS) without clipping. */
+  readonly gainTrim: number;
+}
+
+export const MUSIC_TRACKS: readonly MusicTrackMeta[] = [
+  { id: "bubbles", file: "music/Cold Aisle.mp3", durationS: 147.62, integratedLufs: -25.5, truePeakDbfs: -9.3, gainTrim: 1.0 },
+  { id: "midnight_meridian", file: "music/coldaisle/Midnight_Meridian.mp3", durationS: 173.27, integratedLufs: -12.4, truePeakDbfs: 0.4, gainTrim: 0.22 },
+];
+
+/** Returns the safe linear playback gain for a Cold Aisle music track (bounded 0..1). */
+export function musicTrackGain(id: MusicTrackMeta["id"], baseLevel = 0.45): number {
+  const track = MUSIC_TRACKS.find((t) => t.id === id) ?? MUSIC_TRACKS[0];
+  return clamp(baseLevel * track.gainTrim, 0, 1);
+}
+

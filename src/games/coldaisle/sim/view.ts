@@ -56,6 +56,9 @@ export function view(s: GameState): View {
       secrets: { notes: s.secrets.notes, cat: false, hauntedRack: false, rivalCampus: false },
     },
     offline: s.offline.last, settings: s.settings,
+    godMode: s.godMode ? { used: s.godMode.used, speed: s.godMode.speed } : { used: false, speed: 1 },
+    shippingQueueCount: s.engines?.shippingQueue.length ?? 0,
+    roomObjectCount: s.roomLayout?.objects.length ?? 0,
   };
 }
 

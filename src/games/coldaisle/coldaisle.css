@@ -1265,3 +1265,22 @@
 }
 @media (prefers-reduced-motion: reduce) { .ca-bench *, .ca-step { animation: none !important; transition: none !important; } }
 :root[data-motion="reduced"] :is(.ca-bench *, .ca-step) { animation: none !important; transition: none !important; }
+
+/* ── Cold Aisle 0.2 God Mode Drawer ── */
+.ca-god-btn.is-fast { border-color: var(--ca-copper); background: rgba(184, 116, 58, 0.16); color: var(--ca-ink); }
+.ca-god { display: grid; gap: 14px; }
+.ca-god-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; padding: 10px; border: 1px solid var(--ca-edge); background: rgba(21, 34, 43, 0.04); }
+.ca-god-status small { display: block; font-size: 11px; color: var(--ca-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ca-god-status strong { font: 600 13px/1.3 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.ca-god-section { display: grid; gap: 7px; padding-top: 8px; border-top: 1px solid var(--ca-edge); }
+.ca-god-head { display: flex; align-items: center; gap: 6px; margin: 0; font: 700 12px/1.2 var(--ca-font-head); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ca-ink); }
+.ca-god-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ca-god-eras { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.ca-god-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ca-god-note { margin: 0; font: 500 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: var(--ca-muted); }
+.ca-god-audit { padding: 8px 10px; border: 1px solid var(--ca-edge); font-size: 12px; }
+.ca-god-audit.is-ok { border-left: 4px solid #1f7a4c; background: rgba(31, 122, 76, 0.08); }
+.ca-god-audit.is-fail { border-left: 4px solid var(--ca-hot); background: rgba(228, 87, 46, 0.1); }
+.ca-god-audit span, .ca-god-audit strong { display: flex; align-items: center; gap: 6px; }
+.ca-god-audit ul { margin: 6px 0 0; padding-left: 16px; }
+.ca-god-audit code { font: 600 11px/1.2 ui-monospace, Menlo, Consolas, monospace; }

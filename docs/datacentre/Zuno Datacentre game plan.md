@@ -50,9 +50,18 @@ You are the next Claude agent working on **Zuno Datacentre (Cold Aisle)** inside
 
 ## 2. Where It Stands (Dec 29, 2026)
 
-Release `0.1` is playable on `coldaisle/v1`: eras 1 and 2, from the old computer to the Garage. The pull request is a draft and is not merged before `1.0`.
+Release **`0.2` (Wave 1 complete)** is playable and buildable on `coldaisle/v1`. The pull request is a draft and is not merged before `1.0`.
 
-**Done**
+**Done in `0.2` (Wave 1: `0.1 → 0.2`)**
+- [x] Core simulation architecture: `sim/schema.ts`, `sim/rng.ts` (Mulberry32 wrapper), `sim/commands.ts` (atomic `validate → apply → emitReaction` bus with rollback & command log), `sim/invariants.ts`, `sim/pathfinding.ts` (`0.28 m` dynamic A* with loading-bay anti-trap rescue).
+- [x] Moved room furniture defaults from `field3d/roomLayout.ts` into `sim/schema.ts` with optional `GameState.roomLayout`, `GameState.engines`, and `GameState.godMode` fields and backward-compatible `0.1` migration (`persist/caSave.ts`, including fixing the dropped `settings.tutorial` bug).
+- [x] Scaffolded all **24 modular engine folders** under `src/games/coldaisle/sim/engines/` (`schema.ts`, `commands.ts`, `tick.ts`, `invariants.ts`, `index.ts`), with locked 2026 math in `06-banking-credit`, `07-bills-utilities` (`CA 19.88¢/kWh`), `15-shipping-logistics` (ETAs, fragile rolls, always-on pre-builts), and `16-racks-cabling` (NEC 80%, 3φ PDU, PUE, EIA-310 `24U`/`42U`/`24U-2`, strict auto-wire diagnostics).
+- [x] **God mode drawer** (`G` hotkey / HUD **God** button) for QA progression & bug hunting: `1×/5×/25×/100×` speed, time warp, cash/RP grants, era jump `1–10`, auto-build bench, unpack all, finish training, repair & cool all, test express shipment, track toggle, and live invariant audit.
+- [x] **Music & loudness audit:** Restored `public/music/coldaisle/CREDITS.md` (removed in `034c55f`), measured `Midnight_Meridian.mp3` (`173.27 s`, `-12.4 LUFS`, `+0.4 dBFS` true peak vs `Cold Aisle.mp3` `-25.5 LUFS`, `-9.3 dBFS`), and wired calibrated `0.22` (~`-13.1 dB`) runtime trim in `audio/plan.ts` + `ColdAislePlay.tsx`. Source URL/open license of `Midnight_Meridian.mp3` still needs owner confirmation before `1.0`.
+- [x] Audited `prompt-phrases.md` (330 phrases) and `references/` (16 sheets); logged Wave 2–5 deferrals & open external items in `src/games/coldaisle/BLOCKERS.md`.
+- [x] Wave 1 automated verification: golden `0.1` save migration, 100K-command deterministic fuzz test, 10-era soak test, all 24 engine invariant/math tests, zero forbidden non-deterministic calls in `sim/`, and full `tsc --noEmit && vite build`.
+
+**Done in `0.1`**
 - [x] The room: walk, look, step up to the bench and sit down at the computer, with mouse, touch, keys or pad. Overview from above. A list instead of the room on devices without WebGL2.
 - [x] Building by hand: 13 jobs from the case to the power button. Parts are carried to their place, paste is rubbed on, plugs are pulled in one by one, the lid is pressed shut, the system comes from a USB stick.
 - [x] Deliveries: machines, fans and circuits come in a crate and work once they are unpacked.
@@ -277,7 +286,7 @@ Typed JSON slider/toggle studios (predictable to code, endlessly customizable):
 
 | Wave | Scope & Engines | Hard Exit Gate (Do Not Advance Until Green) |
 | :--- | :--- | :--- |
-| **Wave 1 (`0.1 → 0.2`)** | Move `roomLayout.ts` → `sim/schema.ts`; build `commands.ts`, `invariants.ts`, `rng.ts` (`Mulberry32`), `pathfinding.ts`; scaffold all **24 engine folders**; lock NEC/PDU/PUE/shipping/bank math; audit `prompt-phrases.md` | Golden `0.1` saves migrate cleanly + 100K-command fuzz test + 10-era soak (zero `NaN`/dead stretches) |
+| **Wave 1 (`0.1 → 0.2`)** | Move `roomLayout.ts` → `sim/schema.ts`; build `commands.ts`, `invariants.ts`, `rng.ts` (`Mulberry32`), `pathfinding.ts`; scaffold all **24 engine folders**; lock NEC/PDU/PUE/shipping/bank math; audit `prompt-phrases.md` + God mode + `Midnight_Meridian.mp3` trim | **DONE (Dec 29, 2026):** Golden `0.1` saves migrate cleanly + 100K-command fuzz test + 10-era soak + 24-engine math/invariant tests + `tsc --noEmit && vite build` green (real GPU/phone/by-ear & QA playtest pending) |
 | **Wave 2 (`0.2 → 0.4`)** | Open-source CC0/CC-BY pipeline + `CREDITS.json`; replace basic `0.1` models via `/docs/datacentre/references/`; **Engines 01–08, 12, 15–17, 20–21**; 3-mode controls, hybrid 3D OS screens, Jolt Worker boxes, Pre-Builts, `24U`/`42U`/`24U-2`, strict auto-wire | Power/port/PUE/banking unit tests + `Web Locks` two-tab test + Playwright E2E core loop pass |
 | **Wave 3 (`0.4 → 0.7`)** | **Engines 09–11, 13–14, 18–19**: properties, leisure, fleet (cars/boats/helis), parametric Custom Designer (PCBs, consumer tech, properties), manufacturing/factories, staff 1-on-1s/firing/meetings, 2026 market (`Gemini`, `Claude`, `ChatGPT`, `Quinn`, `Mimo`, `Muse` — revenue/customers only) | Deterministic seeded rival/market tests + 41-mo depreciation + factory throughput tests |
 | **Wave 4 (`0.7 → 0.9`)** | `AgX`, `compileAsync`, KTX2 (`ETC1S`/`UASTC`), `LightProbeGridWebGL`, `InstancedMesh`, DPR clamp, `DisposableRegistry`, `webglcontextlost`; HRTF audio + `DynamicsCompressorNode`; **Engine 22** realistic storms/faults; skill trees, Pillars, 100 rivals + Final Five, Orbit/Moon/sun ring, Paradigm Shift | `≤ 100` draw calls, `≤ 500K` tris, `60 fps @ 1080p`, `< 30 MB` initial load, flat 10-min `renderer.info.memory` |
@@ -285,5 +294,5 @@ Typed JSON slider/toggle studios (predictable to code, endlessly customizable):
 
 ---
 ## 11. QA System & MSZ
-- See this issue since we want QA testers to access the game w/o others getting in -- requuires to see this issuue & the parent. https://github.com/WorkableProjects/Zuno/issues/92
-- There is music for the game in public/music/coldaisle/Midnight_Meridian.mp3 ---- measure sound for using it in gamepplay; may have accidentally removedd music for the playpage.
+- See this issue since we want QA testers to access the game w/o others getting in -- requuires to see this issuue & the parent. https://github.com/WorkableProjects/Zuno/issues/92 *(parent #91: admin/dev team messaging; QA role gating lives in Zuno auth/Firebase console outside `src/games/coldaisle/` — logged in `BLOCKERS.md`)*
+- There is music for the game in `public/music/coldaisle/Midnight_Meridian.mp3` — **measured in 0.2:** `I = -12.4 LUFS`, `LRA = 2.6 LU`, `True Peak = +0.4 dBFS`, `173.27 s`, `192 kbps` (13.1 dB louder than `Cold Aisle.mp3` at `-25.5 LUFS`). Wired into gameplay with gain trim `0.22`; `public/music/coldaisle/CREDITS.md` restored. Owner to confirm source URL/open license before `1.0`.

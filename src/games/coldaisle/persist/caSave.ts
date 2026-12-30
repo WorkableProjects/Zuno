@@ -12,6 +12,7 @@ import { COLDAISLE_SAVE_VERSION, COLDAISLE_TYPE, checkColdAisleSave } from "../.
 import { validateGameFileText } from "../../../game-files/schema/validateGameFile";
 import { LIMIT } from "../sim/math";
 import { act, createState } from "../sim";
+import { createDefaultEnginesState, createDefaultRoomLayout, type GodSpeed } from "../sim/schema";
 import { PARTS } from "../data";
 import type { PartDef, SlotKind,
   EraId,
@@ -378,7 +379,32 @@ function migrateInner(raw: unknown, slot?: number): MigrateResult {
     settings: {
       notation: (src.settings as Record<string, unknown> | undefined)?.notation === "scientific" ? "scientific" : "short",
       confirmResets: (src.settings as Record<string, unknown> | undefined)?.confirmResets !== false,
+      ...(typeof (src.settings as Record<string, unknown> | undefined)?.tutorial === "number" &&
+      Number.isFinite((src.settings as Record<string, unknown>).tutorial)
+        ? { tutorial: Math.max(0, Math.floor((src.settings as Record<string, unknown>).tutorial as number)) }
+        : {}),
     },
+    roomLayout: isObj(src.roomLayout) && Array.isArray((src.roomLayout as Record<string, unknown>).objects)
+      ? (src.roomLayout as unknown as GameState["roomLayout"])
+      : createDefaultRoomLayout(false),
+    engines: isObj(src.engines) && Array.isArray((src.engines as Record<string, unknown>).shippingQueue)
+      ? {
+          ...createDefaultEnginesState(),
+          ...(src.engines as unknown as Partial<NonNullable<GameState["engines"]>>),
+          shippingQueue: (src.engines as Record<string, unknown>).shippingQueue as NonNullable<GameState["engines"]>["shippingQueue"],
+          commandLog: Array.isArray((src.engines as Record<string, unknown>).commandLog)
+            ? ((src.engines as Record<string, unknown>).commandLog as NonNullable<GameState["engines"]>["commandLog"])
+            : [],
+        }
+      : createDefaultEnginesState(),
+    godMode: isObj(src.godMode)
+      ? {
+          used: (src.godMode as Record<string, unknown>).used === true,
+          speed: ([1, 5, 25, 100].includes((src.godMode as Record<string, unknown>).speed as number)
+            ? (src.godMode as Record<string, unknown>).speed
+            : 1) as GodSpeed,
+        }
+      : { used: false, speed: 1 },
   };
 
   if (!Array.isArray(src.servers)) notes.push("Missing server list defaulted.");
