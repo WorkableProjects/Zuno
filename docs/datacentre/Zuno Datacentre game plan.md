@@ -427,6 +427,8 @@ src/games/coldaisle/                  # COLD AISLE GAME LAYER (Built ON TOP of S
 
 9. **Mandatory Unique SPARK Logo Intro (Per-Game Rule):** Every game built on SPARK **must** implement its own custom `bootIntro/` plugin for `src/engine/logo-intro/` using the official SPARK logos in **`~/public/SPARK`**. No two games share a generic logo animation—each game themes the SPARK logo around its own identity (e.g., **Cold Aisle** uses a datacenter/server-rack/LED/fiber-pulse SPARK intro; **Gridiron GM (GGM)** uses a football-based SPARK animation on bootup).
 
+10. Any game using SPARK must have the logo put onto its **PlayPage**, but not when scrolling down like GGM's with the PS/XBOX logos.
+
 **Why this separation matters:** When a game after Cold Aisle (including GGM later on) starts, it plugs straight into `src/engine/` and immediately gets **AgX daylight lighting, Jolt physics boxes, non-trapping 3-mode controls, HRTF spatial audio, two-tab save locks, custom intro, and live 3D main menu**—with zero copy-pasting.
 
 ## 1. Custom Boot Intro → Live 3D Main Menu (`src/engine/logo-intro/` + `src/engine/shell/`)
