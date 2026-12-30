@@ -7,4 +7,4 @@
 
 The source page and the local source credit at `public/music/background/CREDITS.md` identify `../Cold Aisle.mp3` as an instrumental CC0 1.0 dedication. The file is used as the tile / era 1 theme.
 
-`Midnight_Meridian.mp3` is available for in-game playback with calibrated gain trim (`audio/plan.ts`). Please confirm its source URL and open license before release 1.0.
+`Midnight_Meridian.mp3` is available for in-game playback -- made with Suno by owner, use it.
