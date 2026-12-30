@@ -1,8 +1,8 @@
-# Cold Aisle — Full `0.1` Gameplay Loop Rewrite Spec (Era 1 → Era 2)
+# Cold Aisle — Full `0.1` Gameplay Loop Rewrite Spec (Era 1 → Era 2) v4
 
 **Companion to:** `COLD_AISLE_MASTER_PLAN_v7.md` (**SPARK** Shared Engine + **Cold Aisle 1.0**)
 
-**Date:** Dec 30, 2026 · **Purpose:** Exact, build-ready blueprint for **rewriting the `0.1` gameplay loop from the ground up** in Wave 2 (`0.2 → 0.4`) instead of patching over `0.1`'s flat room, instant boxes, and broken `E`-to-Bench tutorial.
+**Date:** Dec 30, 2026 · **Purpose:** Exact, build-ready blueprint for **rewriting the `0.1` gameplay loop from the ground up** in Wave 2 (`0.2 → 0.4`)—including **Calls & Texts** (with all required phone assets in `public/coldasile`), the **GTA VI–style Consequence & Notification Center** (5-tier relationship knockoffs, reputation knockoffs, green/red deltas, Yasmani-style toasts), **Era Cutscenes + Animated Logos**, **Full Map & Guided GPS + Filters**, **GTA VI–style Settings & Accessibility Menu**, **Extra GTA VI–inspired Systems**, and **Token-Efficient Claude 1.0 Execution Rules**.
 
 ## 0. What Gets Kept vs. What Gets Replaced
 
@@ -13,9 +13,35 @@
 | God Mode drawer (`G`), `Midnight_Meridian.mp3` (`0.22` trim), `0.1 → v2+` save migrations | **3-mode non-trapping controls** (Walk/Carry · Focus · Overview) + PC/Xbox/PS5 haptics | 
 | 200+ trophy definitions, 25 inline icons, `economy.md`, `prompt-phrases.md` (330 phrases) | **Shipping + Jolt physical boxes + hold-to-disassemble ring + always-on Pre-Builts** | 
 | `BLOCKERS.md` & reference sheets in `/docs/datacentre/references/` | **Contextual ask-before-skip Tutorial engine** (kills the Dec 29 `E`-to-Bench bug permanently) | 
-| — | **Phone Messages (`comms/`), iFruit-style avatars, Cutscenes (`scripting/cutscenes.ts`), GTA VI–style Minimap + unique map/mission icons** | 
+| — | **Calls & Texts (`comms/` using `public/coldasile`), Consequence & Notification Center (`consequences/`), Era Cutscenes + Animated Logo Stingers (`eraTransitions/`), Full Map + Guided GPS + Filters (`map/`), GTA VI–style Settings (`settings/`), GTA VI–inspired micro-systems** | 
 
-> **Golden Rule:** Every single button, 3D click, OS app, phone tap, message reply, and NPC talk goes through `sim/commands.ts` (`validate → apply → emitReaction`). **Zero direct state mutations. Zero silent clicks.**
+> **Golden Rule:** Every single button, 3D click, OS app, call/text action, consequence delta, GPS route, setting toggle, and NPC talk goes through `sim/commands.ts` (`validate → apply → emitReaction`). **Zero direct state mutations. Zero silent clicks.**
+
+> **Asset Path Mandate (Phone):** All files needed for the phone system (ringtones, alert chimes, call voice clips/barks, voicemail audio, iFruit-style contact avatars, wallpaper/UI textures, and MMS/photo attachments) live in **`public/coldasile`** (note exact spelling: `public/coldasile`, separate from `~/public/SPARK` master boot logos). Do not invent alternate phone asset folders or hardcode external URLs.
+
+## 0.5 Claude Token-Efficiency & Anti-Spiral Spec (1.0 Build Mandate)
+
+Every session, prompt, subagent, and PR in the 1.0 build must enforce **strict token efficiency and fast decision-making**—no 10-minute extended-thinking spirals, no re-reading huge trees, and no speculative rewrites:
+
+* **Reasoning Budget Cap (Hard Default):** Use low/concise thinking for routine wiring, UI tweaks, schema fields, and test fixes; reserve higher effort only for **one** isolated blocker after a failed reproduction. Never loop on open-ended architecture debates mid-build.
+
+* **Action-First Decision Rule:** Pick the simplest deterministic implementation that satisfies the invariant, write the diff, run the targeted test, and move on. Do not ask multi-paragraph clarifying questions when a sensible default exists—record the assumption in 1 line.
+
+* **Context Hygiene (No Full-Repo Dumps):**
+
+  * Load only the 2–5 files directly touched by the task (`commands.ts`, target engine, schema, test).
+
+  * Use compact `grep`/symbol slices and **compressed state snapshots** (`< 1.5 KB` JSON) instead of pasting logs, transcripts, or full `sim/` dumps.
+
+  * Keep **one** canonical spec delta per turn; never restate unchanged sections of `COLD_AISLE_MASTER_PLAN_v7.md`.
+
+* **Diff & Tool Discipline:**
+
+  * Batch independent reads/edits; avoid redundant re-reads of files already written in the same turn.
+
+  * Target scoped Playwright/Vitest commands instead of full-suite reruns until a milestone boundary.
+
+  * **Stop-on-Green / Escalation Gate:** If a fix fails twice with the same root cause, emit a 5-line diagnostic summary (file, command, error, hypothesis, next check) instead of burning tokens on blind retries.
 
 ## 1. Story (Era 1: "The Garage & The Paycheck")
 
@@ -24,18 +50,26 @@ You don't wake up as a billionaire datacenter CEO. You wake up in **2026 Califor
 ### Opening Arc (Playable in 60 Seconds — Light, Atmospheric Intro)
 
 1. **The Spark (`bootIntro/` → Menu → Wizard):**
+
    * Cold Aisle's unique **SPARK** boot intro fires (server rack power-up, coral/white ribbon fold `S` assembling with LED sweep → dissolves straight into your sunlit California garage).
+
    * Quick **New-Game Wizard**: Name, gender/body/hair/outfits, pronouns, **Company Name + optional custom logo upload**, **Backstory** (*Garage Tinkerer*, *Helpdesk Tech*, *CS Dropout*, or *Repair Hustler* — each gives tiny realistic starting perks like a free power driver or slightly higher Day-Job wage), and **Permanent Bank / Credit Union** choice (*Community Credit Union*, *National Megabank*, *Tech-First Online Bank*, or *Startup Venture Bank* — **locked for the whole game!**).
 
 2. **The Reality Check (Day 1 Morning):**
+
    * A short **silent in-engine morning beat** (sunlight drifting across the garage floor, dust motes, desk PC spinning alive) eases straight into your first-person view.
-   * You wake up with real human meters (**Hydration, Hunger, Hygiene, Sleep**) and a phone already holding **2–3 weeks of lived-in backstory texts** (family, old coworker, landlord, best friend), plus fresh notifications: **rent is due**, **electricity is `19.88¢/kWh`**, and your starter bank balance won't cover a single GPU cluster.
+
+   * You wake up with real human meters (**Hydration, Hunger, Hygiene, Sleep**) and a phone already holding **2–3 weeks of lived-in backstory texts & missed-call logs** (family, old coworker, landlord, best friend), plus fresh notifications: **rent is due**, **electricity is `19.88¢/kWh`**, and your starter bank balance won't cover a single GPU cluster.
+
    * To keep the lights on, you work a **real 9-to-5 Day Job** (*Electronics Clerk*, *IT Helpdesk*, *Warehouse/Forklift*, *Rideshare/Delivery*, or *Junior Dev*) while running your first tiny AI training jobs at night in the garage.
 
 3. **The Hook (Crossing the Line):**
-   * At first, your **Day Job pays ~90–100%** of your bills and your tiny garage rig earns pennies (`10%` of shift wage).
+
+   * At first, your **Day Job pays \~90–100%** of your bills and your tiny garage rig earns pennies (`10%` of shift wage).
+
    * You watch the ratio climb — **`10% → 40% → 75% → 100%+`** — every time you ship a real part, wrestle a Jolt box through the garage door, snap in a cable, dodge a `1,440 W` breaker trip, clean up your data, and release a smarter model into the **2026 AI market** (competing for **customers & revenue only** against realistic frontier & local models).
-   * **The Era 1 Climax:** The moment your AI revenue consistently beats your paycheck — and you finally **quit your day job** (short dialogue cutscene option with your boss or clean notice via phone, chord swell, family/friend text pings, Zuno OS banner, trophy!).
+
+   * **The Era 1 Climax:** The moment your AI revenue consistently beats your paycheck — and you finally **quit your day job** (short dialogue cutscene option with your boss or clean notice via phone/call, chord swell, family/friend text pings, Zuno OS banner, trophy!), followed by the **Era 1 → Era 2 animated logo stinger & cutscene**.
 
 ## 2. How It Works (The Rewritten Core Loop)
 
@@ -44,44 +78,63 @@ Every real minute of Era 1 runs smoothly on SPARK's **`10 Hz` deterministic sim*
 ### 2.1 Entry & Session Flow
 
 1. **`src/engine/logo-intro/`** plays Cold Aisle's unique **SPARK** animation (loading master logos from `~/public/SPARK`) while `shell/boot/prewarm.ts` silently runs `compileAsync`, loads critical GLB/KTX2 assets, wakes Jolt Worker, and warms `AudioContext`.
+
 2. **Live 3D Main Menu** orbits your actual active save's garage/datacenter (no static wallpaper). Pressing **Continue** glides smoothly down behind your player's eyes with zero black cut.
 
 ### 2.2 The 3-Mode Non-Trapping Control Loop (`input/` + `camera/`)
 
 Fixes the #1 complaint from `0.1` ("the controls suck ass"):
 
-* **Walk / Carry Mode (`WASD` + mouse look):** Walk freely through house & garage, pick up boxes/parts with spring-damped carry physics, drive vehicles/forklifts, talk to NPCs. Pointer lock **never traps you** — `Esc` or tab blur always releases cleanly with a drag-orbit fallback.
+* **Walk / Carry Mode (`WASD` + mouse look):** Walk freely through house & garage, pick up boxes/parts with spring-damped carry physics, drive vehicles/forklifts, talk/call NPCs. Pointer lock **never traps you** — `Esc` or tab blur always releases cleanly with a drag-orbit fallback.
+
 * **Focus Mode (`E` or Click on Bench / Rack / Monitor / Mirror):** Camera smoothly blends (`camera/brain.ts`) straight to the workbench, server rack, or Zuno OS monitor. Cursor unlocks automatically so clicking screws, paste, plugs, and UI feels effortless. Press `Esc` or `Q` to lean right back out.
+
 * **Overview Mode (`Tab`):** Smooth top-down tactical view for moving furniture, planning cold/hot aisles, running **Auto-Arrange (Optimal Position)**, and checking room layouts.
 
 ### 2.3 Minute-to-Minute Era 1 Cycle
 
 1. **Wake & Prep (`01-life-needs`, `02-personal-care`, `05-mirrors-cameras`):**
+
    * Grab water/food, shower, brush teeth, shave, use deodorant/skincare/TP (**Budget / Everyday / Luxury** tiers). Being **Fresh & Rested** grants a **+5% to +20% Presentation & Negotiation Buff** (better shift tips/promotions, slightly lower loan APRs, better client pitches, higher customer conversion).
+
    * Glance in the bathroom mirror (proximity-gated `Reflector`, only active `< 3 m` and facing) or snap a phone photo to **Zuno OS Gallery**.
 
 2. **Work the Day Job (`08-jobs-career`):**
+
    * Check your shift schedule on your phone/Zuno OS, drive or commute (time-skip with fade clock sweep + shift summary + pay deposited through your chosen bank).
+
    * Option to **negotiate raise / pick up overtime** (boosted by Personal Care buff & reputation) or spend time on your garage AI instead (risking missed shifts).
 
 3. **Order, Wait & Unpack (`15-shipping-logistics` + `physics/`):**
+
    * **Manual parts NEVER teleport in:** Ordering a GPU, PSU, RAM, fan, or rack puts it in `shippingQueue` (Standard Ground / Express Air / Freight Liftgate) with realistic ETA and fragile roll risk.
+
    * Boxes physically arrive outside the garage door as **Jolt physics rigid bodies** you carry in (by hand, **Dolly** for 2–4 boxes, **Pallet Jack**, or **Mega Forklift** later!).
+
    * **Small boxes:** flatten/recycle upgrade ring. **Large crates:** long-hold LMB disassemble ring → **float-upward reveal** of the hardware.
+
    * **Pre-Builts:** Always buyable **at any time for any reason** with zero artificial lockouts—still strictly obeying power (`1,440 W` continuous on `15A/120V`), port, cooling, and collision checks!
 
 4. **Build, Wire & Tune (`16-racks-cabling` + `haptics/`):**
+
    * Seat parts on the bench (13 tactile jobs with snap feedback, thermal paste, cables, USB OS install) or slot into **`24U` / `42U` / `24U-2` racks**.
+
    * **Strict auto-wire diagnostics:** Shows exact watts, amps, PUE, port links (`10G` / `400G`), and warns *before* NEC 80% continuous breaker trips (`1,440 W` safe / `1,800 W` peak).
+
    * **PC + Xbox + PS5 Haptics:** Snap clicks, breaker-trip *CLACK* thuds, screw/torque trigger resistance (DualSense `10-zone` adaptive triggers + Xbox `trigger-rumble` + `dual-rumble` fallback, auto-reset on close!).
 
 5. **Train, Test & Ship (`19-ai-models-market` + `17-os-devices`):**
+
    * Open **Zuno OS** on your desk monitor (dirty-flagged `CanvasTexture` while walking → crisp DOM/React overlay in Focus Mode) or pull out your **held 3D Phone / Tablet**.
+
    * Brainstorm → clean dataset → train → stop at peak → deploy to start earning real recurring revenue.
 
 6. **Bills, Credit & Sleep (`06-banking-credit`, `07-bills-utilities`, `03-time-sleep`):**
+
    * Pay Rent, Electricity (`kWh × PUE × CA 19.88¢/kWh`), Water, Internet, Phone, Trash, Fuel/Insurance, Groceries. Missed bills escalate into late fees → throttling → shutoff!
+
    * Use **Credit Cards** or **Equipment/Personal Loans** (tied to your permanent bank's perks & 300–850 credit score) to bridge cash flow.
+
    * **Sleep / Time-Skip** (`1h / 4h / 8h / Next Morning / Next Delivery`) with fade clock sweep, wake-up summary, and optional **"Let the Game Decide"** autopilot for routine errands.
 
 ## 3. Tutorials (Replacing the Broken `0.1` 13-Step Flow)
@@ -93,121 +146,252 @@ In `0.1`, pressing **`E`** during the tutorial to reach the Bench failed because
 In the rewrite, tutorials live inside **`src/engine/scripting/quests.ts`** + **`src/games/coldaisle/sim/engines/20-tutorials/`**:
 
 1. **Single Source of Truth:** Tutorial step completion fires **only** from `commands.ts` post-apply events (e.g., `ENTER_FOCUS_MODE(targetId: "bench_01")`, `BOX_UNPACKED`, `PART_SEATED`). If a player presses `E` on the Bench, the real `interactables.ts` prompt highlights it, transitions `camera/brain.ts` to Focus Mode, dispatches the command, and the tutorial advances automatically—**it cannot desync**.
+
 2. **Play First, Never Wall-of-Text:** Short contextual micro-tutorials trigger the *first time* you actually encounter a system (Bench, First Delivery, First Breaker Trip, First Bill, First Day-Job Shift, First Personal Care Buff, First Hire/1-on-1). Zero 13-step forced hallway!
+
 3. **Always Ask Before Skipping:**
+
    * Every tutorial offers a clean **Skip** action that **always asks once** before confirming:
+
      > *"Skip this tutorial? You can replay anytime in **Zuno OS → Help**. New 2.0 features will still introduce themselves."*
+
    * No silent accidental skips, and fixing the dropped `settings.tutorial` bug from `0.1` keeps your choice persisted cleanly across saves.
+
 4. **Input-Aware Prompts:** Prompts automatically show the right icon from `input/devices/gamepad/glyphs.ts` — **`[E]`** on PC keyboard, **`[X]`** on Xbox, **`[□]`** on PS5 DualSense, or tap button on touch.
 
 ## 4. Small Things (All Systems & Details That Make It Feel Alive)
 
 These are the exact details that turn a basic tycoon into a handcrafted, living world—kept **game-agnostic in `src/engine/` (`SPARK`)** and populated with Cold Aisle data in `src/games/coldaisle/`.
 
-### 4.1 Phone Messages App & Backstory System (`src/engine/comms/` + `src/games/coldaisle/data/messages/`)
+### 4.1 Phone Calls & Texts System (`src/engine/comms/` + `src/games/coldaisle/data/comms/`)
 
-Messaging runs as its own event-driven **comms engine** wired into `sim/commands.ts` and `src/engine/ai/`:
+Both **Voice Calls** and **Text Messages** are first-class gameplay systems wired into `sim/commands.ts`, `src/engine/ai/`, `audio/`, and the held 3D Phone / Zuno OS UI. **All phone media/asset files required by the agent live in `public/coldasile`** (ringtones, SMS/call chimes, voice clips/barks, voicemails, avatars, wallpapers, and photo attachments—with manifest-driven fallback if a specific optional file isn't present yet).
 
-* **Thread & Message Engine (`comms/threads.ts`):** Persistent threads with `participants[]`, `messages[]`, `unreadCount`, `isPinned`, `isMuted`, `typingState`, and `category` (`family`, `friends`, `work`, `vendor`, `landlord`, `client`, `bank`, `spam`).
+* **Voice Calls Engine (`comms/calls.ts`):**
+
+  * **Inbound / Outbound / Missed Calls & Voicemails:** Real ringtone + haptics + caller ID (**iFruit-style avatar** + category color). Answer via speaker/earpiece/AirPods-style cue, decline, send to voicemail (generates transcribed voicemail note + follow-up text), or dial directly from Contacts/Threads. Audio sourced from `public/coldasile`.
+
+  * **Voices & Story Integration:** Character-specific voice profiles (pitch, cadence, filter/radio compression for speakerphone vs. indoor/outdoor acoustics, short **TTS/voice-line clips + synthesized/barked syllables** with deterministic fallback so offline builds never stall).
+
+  * **Interactive Call Choices:** Live 2–4 dialogue options during story calls (e.g., *Accept Shift*, *Push Deadline*, *Apologize*, *Negotiate Terms*, *Hang Up*) that emit `commands.ts` events, update `ai/` episodic memory, and fire **Consequence System** deltas.
+
+  * **Story Beats on Calls:** Opening boss check-in, landlord utility warning, bank fraud/credit alert, first VIP client pitch, **quitting your day job**, and Era-transition briefings.
+
+* **Thread & Text Engine (`comms/threads.ts`):** Persistent threads with `participants[]`, `messages[]`, `unreadCount`, `isPinned`, `isMuted`, `typingState`, and `category` (`family`, `friends`, `work`, `vendor`, `landlord`, `client`, `bank`, `spam`).
+
 * **Real-Time Pacing & Read Receipts:** NPCs move through `queued → typing ("...") → delivered → read`, scaled by `timeScale` (`1x–100x`). Leaving your landlord, boss, or a staff member on *Read* for 2 in-game days slightly nudges `ai/` trust downward.
+
 * **Rich Message Payloads:**
+
   * Plain text + reactions (thumbs up, heart, laugh, `??`)
-  * **Photo/image attachments** (delivery porch proof photos, Mom's blurry broken Wi-Fi router photo, boss schedule photo)
-  * **Action cards** (inline *Pay Rent*, *Accept Overtime*, *Track Package*, *Set GPS Waypoint*)
-  * **Voice notes** (compact waveform + audio/transcript for hands-full moments)
+
+  * **Photo/image attachments** (delivery porch proof photos, Mom's blurry broken Wi-Fi router photo, boss schedule photo — loaded from `public/coldasile`)
+
+  * **Action cards** (inline *Pay Rent*, *Accept Overtime*, *Track Package*, *Set GPS Waypoint*, *Call Back*)
+
+  * **Voice notes** (compact waveform + audio/transcript from `public/coldasile` for hands-full moments)
+
   * **Reply chips (2–3 quick options):** Tone-coded (`Warm`, `Neutral`, `Short/Blunt`, `Professional`, `Pushback`) that dispatch through `commands.ts` and update `ai/` episodic memory & relationship score.
-* **Trigger Rules (`comms/triggers.ts`):** Threads unlock from **Day 1 backstory**, time-of-day, sim events (breaker trip, missed bill, late shift, first model launch), or relationship thresholds.
+
+* **Trigger Rules (`comms/triggers.ts`):** Threads and calls unlock from **Day 1 backstory**, time-of-day, sim events (breaker trip, missed bill, late shift, first model launch), or relationship thresholds.
+
 * **GTA VI–Style Day 1 Backstory Inbox (Already Lived-In):**
+
   * **Mom / Dad / Sibling:** Checking if you're unpacked, teasing about electricity bills, asking when you'll visit, Dad mentioning an old toolbox he left in your trunk.
+
   * **Family / Garage Group Chat:** Light banter, a birthday reminder, jokes about your PC sounding like a jet engine.
+
   * **Current Boss & Coworker:** Covered shifts, petty work drama, Tuesday reminder.
+
   * **Landlord:** Polite-but-firm note about the `15A` garage outlet, trash day, and quiet hours after 10 PM.
+
   * **Best Friend / Rival:** Tied directly to your chosen backstory (*Garage Tinkerer*, *Helpdesk Tech*, *CS Dropout*, *Repair Hustler*); reacts when you quit your job or hit Era 2.
+
   * **Realism Noise Threads:** Carrier alerts, bank fraud checks, delivery SMS updates, and occasional obvious spam/scam texts (delete/block or ignore).
+
 * **iFruit / GTA VI–Style Family & Contact Avatars:**
-  * Stylized **3D clay/sculpted floating head-and-shoulders busts** inside crisp circular badges with **soft pastel gradient backdrops**, clean white rim, and subtle drop shadow—readable even at `32–48 px` notification toast size.
+
+  * Stylized **3D clay/sculpted floating head-and-shoulders busts** inside crisp circular badges with **soft pastel gradient backdrops**, clean white rim, and subtle drop shadow—readable even at `32–48 px` notification toast size (sourced from `public/coldasile`).
+
   * Distinct silhouettes & accessories (glasses, caps, beanies, hoop earrings, sunglasses, facial hair, unique hair styles).
+
   * **Color-coded backdrops by circle:** Warm peach/pink (**Family**), lavender (**Friends/Close**), sky blue (**Work/Clients**), mint (**Vendors/Delivery**), neutral gray (**Bank/Automated/Spam**).
+
   * **Mood-reactive variants (stretch polish):** 2–3 expression tags (`happy`, `annoyed`, `worried`) swapped cleanly from `ai/` trust/relationship tier.
 
-### 4.2 Cutscenes — With & Without Dialogue (`src/engine/scripting/cutscenes.ts` + `camera/brain.ts`)
+### 4.2 Consequence System & GTA VI–Style Notification Center (`src/engine/consequences/`)
 
-100% live **in-engine** using your real lighting, customized character, outfits, and room layout (zero pre-rendered video bloat keeping initial load `< 30 MB`). Built on one shared JSON/TS track runner (`cameraKeys[]`, `actorMarks[]`, `animTriggers[]`, `audioCues[]`, `dialogueLines[]`, `letterbox`):
+Modeled directly on the **GTA VI HUD/toast grammar** (right-side cash delta stack and bottom-right Yasmani-style avatar payout banner), every meaningful action surfaces **immediately, deterministically, and without blocking gameplay**:
 
-* **Silent / No-Dialogue Cutscenes (Pure Atmosphere, `3–8 s`):**
-  * **First Morning / Boot Handoff:** Sun creeps across the garage floor, dust motes float in the light shaft, desk PC spins alive, camera eases into first-person view.
-  * **First Rack Power-On:** Breaker flips → sequential amber-to-green LED cascade → fiber pulse ripples up the chassis → slow pull-back showing your glowing corner.
-  * **Storm Blackout:** Rain hits the window, lightning flashes, lights drop, UPS strips glow amber, fans wind down.
-  * **Era 1 → Era 2 Move-Out:** Quick montage—taping the final box, setting keys on the counter, headlights pulling out, echoing empty new space.
-  * Subtle `Hold [Space / A] to Skip` hint fades in after 1 second.
-* **Dialogue Cutscenes (Character Beats):**
-  * Used for quitting your day job, big client pitches, first hire / firing / hard 1-on-1s, landlord noise warnings, and family visits.
-  * Subtle letterbox bars, shallow DOF nudge, automatic over-the-shoulder / shot-reverse-shot framing synced to the active speaker.
-  * Performance driven by `animation/character/expressions.ts` (eyebrows, head tilt, posture, gaze/blink) + crisp 1–2 line subtitles and tone-matched voice barks.
-  * Optional mid-scene choice wheel (`Greet / Coach / Negotiate / Push Back / Walk Away`) feeding directly into `ai/` episodic memory & reputation.
-* **Ambient "Soft" Moments (Never Steal Control):** Delivery drivers waving after dropping a crate, coworkers muttering after you miss a shift, or your phone buzzing on the desk while rain drums on the roof.
+* **Dual-Zone Presentation:**
 
-### 4.3 Minimap + GTA VI–Friendly UI (`src/engine/ui/hud/` + `world/nav/`)
+  * **Right-Side Delta Stack (`+$...` / `-$...`):** Shows live **Money** deltas in **green** on gain and **red** on loss, paired with compact **Relationship** & **Reputation** delta ticks and currency/badge icons.
+
+  * **Bottom-Right Avatar Toast Bar (Yasmani-Style):** Compact dark pill with circular **iFruit-style avatar** (from `public/coldasile`), sender/system label, and 1-line outcome (e.g., *"Yasmani · Bucked You \$122,760"*, *"Lease Autopay · Paid \$1,450"*, *"Garage Van · Parked at Bay 1"*). Stacks cleanly (`max 3` visible, oldest collapses to counter) and logs to **Zuno OS → Activity**.
+
+* **Relationships — 5-Tier GTA VI Knockoff Icons (Not 4):**
+
+  * Expands the 4-icon demon/angel spectrum into **5 distinct tiers** with thick dark outlines and readable silhouettes:
+
+    1. **Rival / Hostile** (deep violet/crimson horned scowl)
+
+    2. **Strained / Cold** (amber-orange horn frown)
+
+    3. **Neutral / Acquaintance** (flat slate/yellow horn expression)
+
+    4. **Trusted / Close** (warm cream/white happy horn-smile)
+
+    5. **Devoted / Halo Ally** (bright haloed cream/gold smile)
+
+  * Each relationship shift triggers a directional **green** (up) or **red** (down) delta badge + optional brief note in the notification center.
+
+* **Reputation — GTA VI Knockoff Icons (Distinct Twist):**
+
+  * Tracks **Street/Market Reputation** (`-100` to `+100`) using a **knockoff badge set with a different silhouette/color twist** from Relationships (e.g., **hex/shield signal crests** instead of horn-heads: *Blacklisted*, *Sketchy*, *Unknown*, *Respected*, *Iconic*—shifting **green** on rep gains and **red** on rep hits).
+
+  * Drives Day-Job promotions, loan APRs, client inbound leads, and Era 2 hiring pools.
+
+* **Non-Crazy Important Notification Center (Vehicles & World State):**
+
+  * Acts as the single feed for grounded operational alerts—never spammy per-frame noise:
+
+    * **Vehicles & Fleet:** Delivery arrived at curb, van/forklift towed or low-fuel, cargo loaded/unloaded, parking/bay assignment.
+
+    * **Power & Hardware:** Circuit approaching `80%` (`1,152 W`), breaker tripped, UPS on battery, thermal throttle warning.
+
+    * **Comms & Finance:** Missed call/voicemail, invoice paid, credit limit `80%`, upcoming rent/utility window.
+
+  * **Token-Efficient Sim Contract:** Emit **structured delta events** (`{ kind, delta, tierBefore, tierAfter, actorId, ts }`) from `commands.ts`; UI renders icons/colors locally with zero LLM calls.
+
+### 4.3 Full Map System, Guided GPS & Filter Drawer (`src/engine/map/` + `src/engine/ui/hud/mapIcons.ts`)
+
+Inspired by GTA VI's world/pause map + turn-by-turn navigation, the **Full Map (`M` / Touchpad / Options → Map)** pairs with the bottom-left minimap so you always know **where to go and what to do next**:
+
+* **Interactive Full Map Canvas:**
+
+  * Smooth pan, zoom (garage interior → district → full metro/county), **3D map rotation toggle**, quick **Center on Player**, **Clear Waypoint**, and **Fast/Auto-Drive** (optional cinematic auto-drive to a set destination when toggled in Settings/Gameplay).
+
+  * **Location Info Card (Hover / Select):** Shows venue name, open/closed hours, distance & ETA, parking/loading bay status, active perks, and **carry/inventory value preview** (e.g., *"Pawn/Hardware Shop · Buyback ready"*, *"Active Lease · Due in 3d"*).
+
+* **Guided GPS ("GPS Telling You What to Do"):**
+
+  * **Smart Objective Routing:** One-click *Route to Next Step* automatically picks the highest-priority real task (e.g., *"Unpack Crate at Bay 1"*, *"Pay Power Bill Before Shutoff"*, *"Clock In at Day Job"*, *"Meet Boss (B)"*) and draws the live GPS breadcrumb line + optional 3D floor/road chevrons.
+
+  * **Turn Indicators & Audio Cues:** Optional upcoming turn badge (`Turn Left in 120 m`), subtle GPS chime/voice tone (configurable in UI/Audio settings), and dynamic rerouting when you miss a turn.
+
+* **Filter Options (Bring You Straight to What You Need):**
+
+  * **Quick Filter Pills (One-Tap All-Around Highlighting):** *Clothing Stores*, *Barber & Personal Care*, *Hardware & Racks*, *Banks & ATMs*, *Day Job & Clients*, *Food & Coffee*, *Properties & Leases*, *Vehicles & Chargers*, *Pawn / Collectibles / Fences*, *Story & Staff Monograms*.
+
+  * **Multi-Select Filter Drawer + "Nearest Match" Button:** Filter by category, open-now status, or Set GPS to Nearest 
+
+    $$
+    Filter
+    $$
+
+     (dims non-matching blips so you can spot every clothing store or bank across the map at a glance).
+
+* **GTA VI–Style Unique Map & Name-Based Mission Icons:**
+
+  * **Visual Grammar (Thick-Outlined Badges):** Bold `2.5–3 px` scaled dark outlines over distinct shapes (rounded square, chamfered octagon, circle) with strict category color coding (**Gold** story/era beats, **Green Octagon** banks/leases/`$`, **Sky Blue** work/shops/utilities, **Peach/Coral** personal care/family, **Lavender/Purple** leisure/hangouts, **Alert Red** breaker trips/overheating/shutoffs, **White/Neutral** gallery/vehicles).
+
+  * **Name-Based Monogram Mission Icons:** Auto-generated badges for story contacts and staff meetings (`B` Boss, `LL` Landlord, `M`/`D` Parents, `Z` Zuno/Era milestone, `R` Backstory friend/rival; dynamic Era 2+ staff 1-on-1 badges with `Amber` / `Coral-Red` / `Mint` status rings).
+
+  * **Every Map Object Has a Unique Icon:** Home/life fixtures, garage/compute hardware, fleet/equipment silhouettes (car, van, box truck, dolly, pallet jack, mega forklift), and neighborhood/city POIs.
+
+### 4.4 Era Transition Cutscenes & Animated Logo Stingers (`src/engine/scripting/cutscenes.ts` + `eraTransitions/`)
+
+Every **Era transition** (e.g., **Era 1: Garage & Paycheck → Era 2: First Lease / Startup Lab**, and subsequent 1.0 Eras) plays a **two-part live in-engine sequence** inspired by GTA VI's region/chapter transitions (such as *Keys to Gellhorn → Vice City* style framing and pacing, referenced around `9:15+` of `https://www.youtube.com/watch?v=O0TGMmuaaUE`):
+
+1. **Animated Era Logo Stinger (`logo-intro/eraStinger.ts`):**
+
+   * Full-screen kinetic emblem/wordmark animation for the **incoming Era** (custom vector/shader reveal, wipe/mask transition, typography lockup, and audio sting/chord swell—kept lightweight in-engine with zero heavy video blobs).
+
+2. **Era Transition Cutscene (Live In-Engine):**
+
+   * Seamless handoff from the stinger into a **dialogue or atmospheric montage cutscene** (loading keys, packing/handing over the old garage, arriving at the new space, dynamic lighting & camera tracks).
+
+   * Respects the **skip rule** (subtle `Hold [Space / A] to Skip` after 1s; never blocks saves).
+
+3. **Silent / Atmospheric & Dialogue Cutscenes (General Gameplay):**
+
+   * **Silent / No-Dialogue Cutscenes (`3–8 s`):** First Morning / Boot Handoff, First Rack Power-On, Storm Blackout, Era Move-Out montage.
+
+   * **Dialogue Cutscenes:** Quitting your day job, big client pitches, first hire / firing / hard 1-on-1s, landlord noise warnings, family visits—with subtle letterbox, shallow DOF nudge, `expressions.ts`, 1–2 line subtitles, voice barks, and optional choice wheel feeding `ai/` + **Consequence System**.
+
+   * **Ambient "Soft" Moments:** Delivery drivers waving, coworkers muttering, rain on the roof—zero control theft.
+
+### 4.5 GTA VI–Style Settings & Accessibility Menu (`src/engine/settings/`)
+
+Accessible from **Pause Menu → Settings** (and persisted in saves/local storage with **Restore Default** and **Restore All**):
+
+* **Control Scheme & Controller:** Tailored layouts (*On Foot*, *Focus/Bench*, *Land Vehicles*, *Forklift/Cargo*, *Camera*), **Default / Classic / Left-Handed** presets, look/aim sensitivity, deadzones, response curve (*Standard / Linear / Precision / Aggressive*), invert toggles (including **3D map rotation**), vibration/haptics strength, and **DualSense Adaptive Trigger** resistance.
+
+* **Gameplay & Assists:** Optional **Auto-Drive** (*Off / Restricted / Unrestricted*), **Simplified Interactions** (hold-to-tap / tap-to-hold, hold-time multiplier, auto-focus assist), **Reduced Vehicle/Cargo Damage**, and **24h / 12h Clock**.
+
+* **Display & Camera:** Motion blur strength, camera shake, camera bob, high-contrast shaders, FOV/comfort framing, and **dirty-flagged `CanvasTexture` / render-scale** presets.
+
+* **UI, Navigation & Readability:** Text size, HUD & blip/icon scaling, minimap size/rotation, **GPS turn indicator + voice/tone toggle**, **granular HUD visibility** (toggle individual bars, toasts, prompts, clock), **Colorblind modes**, and **Subtitles/Closed Captions** (speaker names, background opacity, in-world vs. mission-only).
+
+* **Audio:** Per-channel sliders (Master, SFX, UI, Voice/Calls, Radio/Music, GPS), **Mono Output**, and **Tinnitus Reduction**.
+
+### 4.6 Minimap + GTA VI–Friendly HUD (`src/engine/ui/hud/` + `world/nav/`)
 
 Clean, glanceable, controller-friendly, and gets out of your way when you're walking around:
 
 * **Bottom-Left Rounded Glass Minimap:**
+
   * Translucent rounded-rectangle frame, crisp vector walls/roads, faint dim tint on rooms you aren't currently inside.
+
   * **Context-Aware Auto-Zoom:** Tight architectural floorplan **indoors** (racks, bench, doors, breaker panel, bed, bath, loading bay) → medium neighborhood radius **walking outdoors** → velocity-based pull-back + look-ahead when **driving** (cargo van, box truck, forklift).
+
   * **Human Need Micro-Bars:** Slim horizontal/curved strips hugging the bottom edge (**Energy/Sleep**, **Hydration/Hunger**, **Focus/Care**) plus a compact **Cash / Power Load %** pill that only brightens when cash runs low or load crosses `≥ 70%`.
+
   * **Live GPS Line:** Bright coral/cyan breadcrumb path inside the minimap mirrored by optional soft floor chevrons in 3D powered by the `0.28 m` dynamic A\* grid (`< 1 ms` update when furniture moves).
+
 * **Friendly, Uncluttered HUD Principles:**
-  * **Contextual Auto-Fade:** Fades to ~20–30% opacity while exploring calmly; brightens on value changes, phone peeks, or interaction focus.
-  * **Non-Blocking Phone Toasts:** Slide in neatly above the minimap / top-right with sender's **iFruit-style circular avatar**, 1-line preview, and `[Tab / D-Pad ↑]` jump shortcut.
+
+  * **Contextual Auto-Fade:** Fades to \~20–30% opacity while exploring calmly; brightens on value changes, phone peeks, or interaction focus.
+
+  * **Non-Blocking Phone & Consequence Toasts:** Slide in cleanly with sender's **iFruit-style circular avatar** (from `public/coldasile`), 1-line preview, green/red delta badge where applicable, and `[Tab / D-Pad ↑]` jump shortcut.
+
   * **Single Glyph Language:** Auto-switches PC (`[E]`, `[Esc]`), Xbox (`[X]`, `[B]`), and PS5 (`[□]`, `[○]`).
-  * **Focus Ring & Short Verb Prompts:** Clean highlight ring + 1–2 word verb (`Unpack`, `Flip Breaker`, `Talk`, `Plug In`)—never paragraph tooltips over 3D space.
+
+  * **Focus Ring & Short Verb Prompts:** Clean highlight ring + 1–2 word verb (`Unpack`, `Flip Breaker`, `Talk`, `Call`, `Plug In`)—never paragraph tooltips over 3D space.
+
   * **Quick Radial Wheel (`Q` / `LB` / `L1`):** Smooth slow-mo backdrop (`0.25x` feel) for tools, phone, flashlight, and Overview mode.
 
-### 4.4 GTA VI–Style Unique Map & Name-Based Mission Icons (`src/engine/ui/hud/mapIcons.ts`)
+### 4.7 More GTA VI–Inspired Systems ("Small Is Big")
 
-Every single entity, location, and mission on the minimap and full GPS map gets its **own unique, high-contrast icon**—zero generic duplicate dots!
+Grounded, optional/ambient systems adapted to Cold Aisle's garage-to-datacenter world without bloating core 1.0 scope:
 
-* **Visual Grammar (Thick-Outlined Badges):**
-  * Bold thick dark outline (`2.5–3 px` scaled) over distinct container shapes (rounded square, chamfered octagon, circle) so icons pop on both sunlit daylight and dark-mode map tiles.
-  * **Strict Category Color Coding:**
-    * **Gold / Warm Yellow** — Story beats, Era milestones, VIP client meetings, special events
-    * **Green Octagon (with `$` accent when buyable/payable)** — Banks, ATMs, leased/buyable properties, revenue drop-offs, cash deals
-    * **Sky Blue** — Work, hardware/parts shops, utilities, transit, tools, garage services, active tech objectives
-    * **Peach / Coral** — Personal care, clothes/barber, food/coffee, family/social hangouts
-    * **Lavender / Purple** — Leisure, wellness, side hustles, optional hangouts, trophies/photo spots
-    * **Alert Red (pulsing triangle/ring)** — Breaker trips, overheating racks, overdue shutoffs, urgent faults
-    * **White / Neutral** — Saved gallery spots, notes/mail, doors, parked personal vehicles
-* **Name-Based Monogram Mission Icons (Like GTA VI's `M7`, `Kx`, `W`, `S`, `V` Badges):**
-  * Opening story missions and **every named NPC/staff meeting** render a stylized **bold monogram badge derived from their name or code**—automatically generated so every new hire gets an instant recognizable map marker:
-    * **Opening / Story & Early Contacts:** `B` (Current Boss — Day-Job Shift / Quitting Talk), `LL` (Landlord — Lease/Noise Check-In), `M` / `D` (Mom/Dad — Family Visit or Drop-Off), `Z` (Zuno OS / Era Milestone Beat), `R` (Best Friend / Rival from your backstory).
-    * **Dynamic Staff Meeting Beacons (Era 2+):** Whenever a hired employee needs a **1-on-1**, raise negotiation, burnout check-in, conflict mediation, or firing/offboarding talk, their monogram badge (e.g., `K7`, `AL`, `J`, `T`) pops up over their desk/meeting room with a subtle **status ring** (`Amber` = wants to talk, `Coral/Red` = urgent conflict/quit risk, `Mint` = idea/breakthrough ready).
-    * **Client & Vendor Meetings:** Big-ticket pitches show a company monogram (e.g., `VX`, `N1`) in **Gold**.
-* **Every Map Object Has a Unique Icon (Zero Generic Dots):**
-  * **Home & Life:** Bed, Shower/Sink, Mirror, Fridge/Kitchen, Trash/Recycling Bin, Mailbox/Doormat, Leisure TV/Hi-Fi.
-  * **Garage & Compute:** Workbench, Server Rack (`24U` / `42U` / `24U-2` variants), Breaker Panel (bolt), Active Delivery Crate (amber box), Staging/Unpowered Pile, Thermal Hotspot, Wi-Fi/Router Point.
-  * **Fleet & Equipment:** Personal Car, Cargo Van, Box Truck, Dolly, Pallet Jack, Mega Forklift (each has its own distinct silhouette glyph + tiny parked/in-use tint).
-  * **Neighborhood & City:** Day Job building, Hardware/PC Shop, Grocery/Coffee, Gym/Barber/Clothing, Bank Branch (permanent locked bank gets a subtle star/crown rim), Available Properties (`$` green octagon), Fuel/EV Charger, Loading Bay.
+* **Vehicle Storage & Condition:** Fuel gauge, engine/chassis health, **trunk/bed loadout** (stash tools, spare PSUs, cable spools, boxes), lock/unlock, key-clone/jump-start mini-event if dead battery, and tow/impound recovery.
 
-### 4.5 Other Core "Small Things" & Realism Polish
+* **Pawn Shops, Collectibles & Scrap/Surplus:** Legitimate **hardware/collectible counters** (vintage CPUs, server badges, trading cards, rare scrap) vs. **gray-market surplus/fences** (decommissioned/unlabeled enterprise pulls that pay more or risk compliance heat if audited).
 
-* **Character & Company Customization (`04-character`, `05-mirrors-cameras`):** Male/Female, name, pronouns, hair/eyes/skin/face/body/outfits, **company name + custom logo upload** (appears on desk wallpaper, rack badges, box labels, invoices, custom hardware). Working bathroom mirror + phone camera saving snapshots to **Zuno OS Gallery** (usable for marketing posts & trophies).
-* **Radial Tool Belt (`12-tools-equipment`, Keys `1–9` / D-Pad):** **Flashlight** (lights dark breaker panels during blackouts), **Smartphone**, **Tablet**, **Screwdriver / Power Driver** (faster assembly + haptic torque), **Cable Crimper / Labeler**, **Electric Air Duster** (clears dust → lowers temps), **Box Cutter / Flattener**, **Dolly**, **Pallet Jack**, **Mega Forklift** (drivable Jolt vehicle), **Thermal Scanner** (live heat overlay), **Multimeter** (circuit draw check).
-* **Movable Everything + Auto-Arrange (`21-auto-arrange`):** Every desk, bed, shelf, lamp, rack, and plant lives inside `GameState.roomLayout`. One-click **Optimal Position** rearranges cleanly into cold/hot aisles with per-category toggles, a **`Powered off` staging list**, and **single-click Undo**.
-* **Leisure vs. Grind Tradeoffs (`10-leisure-lifestyle`):** OLED TVs, gaming PCs, Hi-Fi speakers, acoustic panels, LEDs, art, plants, and espresso bars boost mood/stress recovery at the cost of cash, space, wall watts, and focus.
-* **RDR2 / GTA-Style Living NPCs (`src/engine/ai/`):** Delivery drivers, landlord, repair visitors, and later employees remember **how you treat them** (individual episodic memory + org morale + witness gossip). Contextual **Greet / Praise / Coach / Reprimand / Antagonize / Defuse / Negotiate** verbs drive posture, gaze, and bark tone.
-* **Phone & Daily Life Micro-Touches:**
-  * **Missed calls & voicemails** (ignore landlord/client → voicemail badge + *"call me back"* text)
-  * **Bank & security SMS alerts** (rent auto-pay, card decline, `80%` credit warning, invoice deposits)
-  * **Delivery tracking app + porch proof photo** (*Label Created → Out for Delivery → Left by Garage Door*)
-  * **In-game phone music/radio bar** controlling `Midnight_Meridian.mp3` + future tracks tied to 3D speaker position
-  * **Camera roll → marketing loop** (post clean rack/cable photos for small organic reputation/customer bumps)
-* **Physical Environment & Tactile Juice:**
-  * **Physical mail & sticky notes** (bills on doormat; yellow sticky notes slapped on racks like *"Swap PSU soon"*)
-  * **Trash & clutter buildup** (flattened cardboard stacks near recycling; empty coffee mugs on desk until tossed)
-  * **Realistic weather & power details** (rain/storms outside garage window, grid surges dimming lights/flickering UPS strips, sagging long cables, subtle thermal shimmer over overloaded racks, steam-fogged bathroom mirror after a shower, dust buildup & RPM-scaled HRTF fan noise)
-  * **Neighborhood life** (distant traffic hum, golden-hour orange bounce light, neighbor lights at night, wet driveway puddles reflecting bay lights)
-  * **Signature chimes & audio mix** (distinct toast chime per app category; heavy box drop = low thud + micro camera dip + rumble; RJ45 snap = crisp click + brief tick; opening Zuno OS/pause applies subtle low-pass filter to outdoor rain)
-* **Safety & Dev QoL:** **Web Locks API** prevents two open tabs from corrupting saves (`BroadcastChannel` warning UI), **3 save slots + rolling auto-backups + JSON export/import**, and **God Mode drawer (`G`)** always available.
+* **Heat / Compliance Profile (Grounded Enterprise Twist):** Instead of 6-star police shootouts, zoning/HOA/OSHA/utility inspectors track **what they actually saw** (noise after 10 PM, unpermitted rack stack, exposed high-voltage wiring, van blocking curb)—shake heat by swapping vehicles, cleaning the bay, paying permits, or keeping a low profile.
+
+* **Contextual Greet / Pitch / Pushback:** RDR2/GTA-style quick social verbs around town and offices (`Greet`, `Compliment`, `Pitch`, `Haggle`, `Brush Off`, `Escalate`) tied to your **Personal Care Buff** and **5-tier Relationship**.
+
+* **World Micro-Activities & "Focus" Moments:** Quick basketball/hoop toss or coffee break outside for stress/Focus recovery, **photo/camera-roll marketing** (snap clean cable management for organic reputation), **sticky-note rack reminders**, **porch delivery photos**, and **low-pass rain/interior audio ducking**.
+
+### 4.8 Other Core "Small Things" & Realism Polish
+
+* **Character & Company Customization (`04-character`, `05-mirrors-cameras`):** Male/Female, name, pronouns, hair/eyes/skin/face/body/outfits, **company name + custom logo upload** (desk wallpaper, rack badges, box labels, invoices, custom hardware). Working mirror + phone camera saving to **Zuno OS Gallery**.
+
+* **Radial Tool Belt (`12-tools-equipment`, Keys `1–9` / D-Pad):** Flashlight, Smartphone, Tablet, Screwdriver / Power Driver, Cable Crimper / Labeler, Electric Air Duster, Box Cutter / Flattener, Dolly, Pallet Jack, Mega Forklift, Thermal Scanner, Multimeter.
+
+* **Movable Everything + Auto-Arrange (`21-auto-arrange`):** Every desk, bed, shelf, lamp, rack, and plant lives inside `GameState.roomLayout` with one-click **Optimal Position**, `Powered off` staging list, and single-click Undo.
+
+* **Leisure vs. Grind Tradeoffs (`10-leisure-lifestyle`):** OLED TVs, gaming PCs, Hi-Fi speakers, acoustic panels, LEDs, art, plants, espresso bars.
+
+* **RDR2 / GTA-Style Living NPCs (`src/engine/ai/`):** Episodic memory + org morale + witness gossip; contextual verbs (`Greet`, `Praise`, `Coach`, `Reprimand`, `Antagonize`, `Defuse`, `Negotiate`).
+
+* **Phone & Daily Life Micro-Touches:** Missed calls & voicemails, bank/security SMS alerts, delivery tracking + porch photo, phone music/radio bar (`Midnight_Meridian.mp3`), camera roll → marketing loop.
+
+* **Physical Environment & Tactile Juice:** Mail & sticky notes, trash/clutter buildup, weather/power surges, sagging cables, thermal shimmer, fogged mirror, RPM-scaled HRTF fan noise, neighborhood life, signature chimes & low-pass audio ducking.
+
+* **Safety & Dev QoL:** **Web Locks API** (`BroadcastChannel` warning), **3 save slots + rolling auto-backups + JSON export/import**, **God Mode drawer (`G`)**.
 
 ## 5. How Getting to Era 2 Works ("Leaving the Garage Behind")
 
@@ -215,13 +399,11 @@ Era 2 is your **first true company milestone** — moving from *"person with a d
 
 ### 5.1 Clear Progress Track (Visible on Zuno OS → Career / Goals)
 
-Players never have to guess what's next. A clean **Era 2 Readiness Card** tracks 4 concrete real-world conditions:
-
 | Gate | Exact Requirement | Why It Matters | 
 | ----- | ----- | ----- | 
-| **1. Revenue Crossover** | AI recurring revenue averages **≥ 100% of your Day-Job shift wage** for 3 consecutive in-game days *(no lucky 1-hour spike)* | Proves you can actually afford to quit without going broke next rent cycle | 
+| **1. Revenue Crossover** | AI recurring revenue averages $\ge 100\%$ **of your Day-Job shift wage** for 3 consecutive in-game days *(no lucky 1-hour spike)* | Proves you can actually afford to quit without going broke next rent cycle | 
 | **2. First Shipped Model** | At least **1 deployed model** meeting Era 1 quality & uptime baseline in the 2026 market | Teaches the full brainstorm → clean → train → release loop before scaling | 
-| **3. Power / Space Pressure** | Either hit **≥ 80% load** on your garage `15A/120V` circuit (`≥ 1,152 W`) **OR** install your first **24U rack** | Introduces real-world NEC 80% limits & cooling pressure naturally | 
+| **3. Power / Space Pressure** | Either hit $\ge 80\%$ **load** on your garage `15A/120V` circuit ($\ge 1{,}152\text{ W}$) **OR** install your first **24U rack** | Introduces real-world NEC 80% limits & cooling pressure naturally | 
 | **4. Financial Runway** | Cash + available credit covers **1st month's lease + deposit** on an Era 2 space *(Duplex / Smart Condo / Small Office + Loft)* | Teaches budgeting, banking relationship & loan/credit choices | 
 
 *(Note: Quitting your day job early is **allowed** once you click it in Zuno OS — you're warned if AI revenue is still below 100% of bills, keeping the sandbox honest instead of artificially locked.)*
@@ -230,23 +412,44 @@ Players never have to guess what's next. A clean **Era 2 Readiness Card** tracks
 
 When you trigger **Move Up to Era 2** from Zuno OS (after locking in your new property via **`09-properties-living`** & **`06-banking-credit`**):
 
-1. **Quit-Your-Job Moment (Dialogue Cutscene / Macro Reaction):** Optional final conversation with your boss (respectful notice vs. burning bridges — feeds directly into `src/engine/ai/` personal memory & reputation!). Chord swell, family/friend congratulation texts, Zuno OS banner, **`Out of the Garage`** trophy unlocked.
-2. **Physical Moving Flow (Zero Teleport Magic):**
-   * Short **silent moving-day montage** + choose **Hire Movers** *(fast, costs cash, boxes arrive cleanly at the new loading bay)* OR **Haul Yourself** *(use your own car/cargo van/dolly to save cash!)*.
-   * All owned racks, parts, saved `roomLayout` props, leisure items, trained models, customers, bank/credit score, cash, loans, message history, and active bills carry over **100% intact**.
+1. **Quit-Your-Job Moment (Call / Dialogue Cutscene + Consequence Delta):** Final conversation with your boss (respectful notice vs. burning bridges — feeds `ai/` memory, **5-tier Relationship**, **Reputation**, and green/red toast). Chord swell, family/friend congratulation texts & calls, Zuno OS banner, **`Out of the Garage`** trophy.
+
+2. **Era Stinger & Cutscene Handoff:** **Era 2 Animated Logo Stinger** → live in-engine moving-day cutscene → choose **Hire Movers** or **Haul Yourself**. All owned racks, parts, saved `roomLayout` props, leisure items, trained models, customers, bank/credit score, cash, loans, calls/texts history, and active bills carry over **100% intact**.
+
 3. **What Unlocks Immediately in Era 2:**
-   * **3-Phase Power & Higher Ceilings:** Upgrade from a single `15A/120V` garage wall outlet (`1,440 W` safe) to dedicated **`20A/120V` & 3φ `208V` PDUs** (`5.7 → 8.6 kW/rack`), unlocking proper **`24U` / `42U`** racks and early aisle containment.
-   * **First Staff Hiring (`18-staff-social` + `ai/` + Monogram Map Icons):** Post job listings (shaped by your **External Reputation**!), interview candidates, hire your first junior tech/assistant (gets their own **iFruit-style avatar** + **name-based mission/meeting monogram icon** on the minimap!), hold real **1-on-1 check-ins**, and assign them to unpack/wire/maintain while you focus on bigger models.
-   * **Expanded Tools & Fleet:** Cargo van / box truck access, **Pallet Jack**, faster shipping tiers, and early **Custom Designer (`13-custom-designer`)** prototyping.
-   * **Skill Tree Opens:** Your **Era 2 skill tree branches** unlock right inside Zuno OS (replacing the `0.1` "coming later" stub).
-   * **Live 3D Main Menu Upgrades Automatically:** Next time you launch Cold Aisle, the live 3D menu orbits your **new Era 2 office/lab** instead of the starter garage.
+
+   * **3-Phase Power & Higher Ceilings:** `20A/120V` & 3φ `208V` PDUs (`5.7 → 8.6 kW/rack`), unlocking proper **`24U` / `42U`** racks and early aisle containment.
+
+   * **First Staff Hiring (`18-staff-social` + `ai/` + Monogram Map Icons):** Shaped by **External Reputation**; hires get **iFruit-style avatars**, **monogram map/meeting icons**, 1-on-1s, and task delegation.
+
+   * **Expanded Tools & Fleet:** Cargo van / box truck, **Pallet Jack**, faster shipping tiers, early **Custom Designer (`13-custom-designer`)**.
+
+   * **Skill Tree Opens:** Era 2 skill tree branches inside Zuno OS.
+
+   * **Live 3D Main Menu Upgrades Automatically:** Orbits your **new Era 2 office/lab**.
 
 ## 6. Wave 2 Definition of Done (Checklist for Claude)
 
-* [ ] **Boot Flow:** Cold Aisle unique `bootIntro/` using `~/public/SPARK` → Live 3D Main Menu → New-Game Wizard → Garage House spawn with zero stutter (`compileAsync` hidden behind intro).
-* [ ] **Controls:** Walk/Carry, Focus (`E`/Click), Overview (`Tab`) all work smoothly on **PC, Xbox (`trigger-rumble`), and PS5 DualSense (`WebHID` + safe reset on close)** — `Esc` always unlocks cleanly.
-* [ ] **Zero Tutorial Bugs:** Pressing `E` at the Bench transitions cleanly into Focus Mode and advances the tutorial via `commands.ts` (Playwright E2E verified).
-* [ ] **Physical Loop:** Needs, personal care buff, permanent bank lock, bills, Day Job, `shippingQueue` + Jolt boxes, hold-to-disassemble ring, always-on Pre-Builts, NEC 80% `1,440 W` breaker trips, Zuno OS + 3D phone, GPS waypoints, and Sleep/Time-Skip all wired end-to-end.
-* [ ] **Phone, Avatars & Cutscenes:** `comms/` Messages app with Day 1 lived-in backstory threads, typing/read receipts, attachments, action cards, reply chips feeding `ai/`, **iFruit-style circular 3D avatars**, and both **silent** and **dialogue** in-engine cutscenes.
-* [ ] **GTA VI–Style Minimap & Unique Icons:** Bottom-left rounded glass minimap with auto-zoom, human need micro-bars, non-blocking avatar toasts, **unique thick-outlined category-coded icons for every map entity**, and **name-based monogram mission/staff meeting icons** with urgency rings.
-* [ ] **Era 2 Bridge:** All 4 readiness gates visible in Zuno OS; quitting day job, moving to an Era 2 property, keeping all saves/models/cash/messages, and unlocking first hire + `24U`/`42U` 3φ power all pass automated soak + manual check.
+* \[ \] **Token-Efficient Build Discipline:** Low/concise thinking default, scoped file reads, compressed state snapshots, stop-on-green escalation gate (no 10-minute thinking loops).
+
+* \[ \] **Boot Flow:** Cold Aisle unique `bootIntro/` using `~/public/SPARK` → Live 3D Main Menu → New-Game Wizard → Garage House spawn with zero stutter (`compileAsync` hidden behind intro).
+
+* \[ \] **Controls:** Walk/Carry, Focus (`E`/Click), Overview (`Tab`) all work smoothly on **PC, Xbox (`trigger-rumble`), and PS5 DualSense (`WebHID` + safe reset on close)** — `Esc` always unlocks cleanly.
+
+* \[ \] **Zero Tutorial Bugs:** Pressing `E` at the Bench transitions cleanly into Focus Mode and advances the tutorial via `commands.ts` (Playwright E2E verified).
+
+* \[ \] **Physical Loop:** Needs, personal care buff, permanent bank lock, bills, Day Job, `shippingQueue` + Jolt boxes, hold-to-disassemble ring, always-on Pre-Builts, NEC 80% `1,440 W` breaker trips, Zuno OS + 3D phone, GPS waypoints, and Sleep/Time-Skip all wired end-to-end.
+
+* \[ \] **Calls, Texts, Avatars & Cutscenes:** `comms/` loads phone assets from **`public/coldasile`**, supports **voice calls (voices, voicemails, story choices)** + **texts** with Day 1 backstory threads, typing/read receipts, attachments, action cards, reply chips feeding `ai/`, **iFruit-style circular 3D avatars**, and both **silent** and **dialogue** in-engine cutscenes.
+
+* \[ \] **Consequence & Notification Center:** GTA VI–style green/red **Money** deltas, **5-tier Relationship** knockoff icons, **Reputation** knockoff icons, Yasmani-style avatar toasts, and grounded **vehicle/power/finance** notifications.
+
+* \[ \] **Full Map, Guided GPS & Filters:** Interactive map (`M`), one-click objective routing + turn cues, category/store filter pills (clothing stores, banks, hardware, etc.), and **Nearest Match** GPS routing.
+
+* \[ \] **GTA VI–Style Settings & Micro-Systems:** Granular Controls/Camera/Display/UI/Audio/Accessibility settings (with Restore Default), vehicle storage & condition, pawn/surplus trading, and grounded compliance heat.
+
+* \[ \] **Era Transitions:** Every new Era ships with an **animated logo stinger** + **in-engine cutscene** handoff.
+
+* \[ \] **GTA VI–Style Minimap & Unique Icons:** Bottom-left rounded glass minimap with auto-zoom, human need micro-bars, non-blocking avatar toasts, **unique thick-outlined category-coded icons for every map entity**, and **name-based monogram mission/staff meeting icons** with urgency rings.
+
+* \[ \] **Era 2 Bridge:** All 4 readiness gates visible in Zuno OS; quitting day job, moving to an Era 2 property, keeping all saves/models/cash/comms, and unlocking first hire + `24U`/`42U` 3φ power all pass automated soak + manual check.
