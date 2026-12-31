@@ -10,7 +10,7 @@
 -
 > **Insider/Owner Only for 1.0:** For Cold Aisle, Insiders and the Owner can only play Cold Aisle once this PR is merged. Meaning, you need to implement [issue 92](https://github.com/WorkableProjects/Zuno/issues/92) for the owner to designate the Insider ROLE for those who are Insiders in the admin panel and code in how to stop non-insiders or not the owner to access Cold Aisle.
 -
-> Read ALL files in the /docs/datacentre folder to understand everything!
+> Read ALL files in the /docs/datacentre folder to understand everything! Reading the files, this oplan, loading skills, etc., is NOT optional.
 
 ## 0. Introducing **SPARK** — Zuno's Shared Game Engine
 
