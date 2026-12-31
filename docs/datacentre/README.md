@@ -1,6 +1,6 @@
 # Cold Aisle Documentation Index
 
-This is the entry point for developers and coding agents working on Cold Aisle. Read this file first, then follow the reading order below. The tree in this document reflects the files present in the repository at commit `ff12be661e6409d860a461eda76dcdb20d7b6060` (`ff12be6`). It does not treat planned features as proof of implementation.
+This is the entry point for developers and coding agents working on Cold Aisle. Read this file first, then follow the reading order below. The tree in this document reflects the files present in the repository at commit `ff12be661e6409d860a461eda76dcdb20d7b6060` (`ff12be6`). It does not treat planned features as proof of implementation. **Just keep in mind that the files may only go up to Era 2 (v0.2), and you must fill in the gaps from 0.3 (Era 3) and on; but everything you do in Era 1 and 2 carries over--however you make it.
 
 ## 1. Current documentation structure
 
