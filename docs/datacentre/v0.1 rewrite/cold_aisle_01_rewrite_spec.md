@@ -2,7 +2,7 @@
 
 **Companion to:** `COLD_AISLE_MASTER_PLAN_v7.md` (**SPARK** Shared Engine + **Cold Aisle 1.0**)
 
-**Date:** Dec 30, 2026 · **Purpose:** Exact, build-ready blueprint for **rewriting the `0.1` gameplay loop from the ground up** in Wave 2 (`0.2 → 0.4`)—including **Calls & Texts** (with all required phone assets in `public/coldasile` but might need to be decreased volume since it peaks), the **GTA VI–style Consequence & Notification Center** (5-tier relationship knockoffs, reputation knockoffs, green/red deltas, Yasmani-style toasts), **Era Cutscenes + Animated Logos**, **Full Map & Guided GPS + Filters**, **GTA VI–style Settings & Accessibility Menu**, **Extra GTA VI–inspired Systems**, **Token-Efficient Claude 1.0 Execution Rules**, and sidequests (not in this).
+**Date:** Dec 30, 2026 · **Purpose:** Exact, build-ready blueprint for **rewriting the `0.1` gameplay loop from the ground up** in Wave 2 (`0.2 → 0.4`)—including **Calls & Texts** (with all required phone assets in `public/coldasile` but might need to be decreased volume since it peaks), the **GTA VI–style Consequence & Notification Center** (5-tier relationship knockoffs, reputation knockoffs, green/red deltas, Yasmani-style toasts), **Era Cutscenes + Animated Logos**, **Full Map & Guided GPS + Filters**, **GTA VI–style Settings & Accessibility Menu**, **Extra GTA VI–inspired Systems**, **Token-Efficient Claude 1.0 Execution Rules**, sidequests (not in this), and the way to use your own AI all throughtout the game for your company/yourself not just for others (not in this).
 
 ## 0. What Gets Kept vs. What Gets Replaced
 
