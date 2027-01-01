@@ -6,7 +6,7 @@
 
 **Map Size:** Make it as big as GTA VI's map (or as big as CA, maybe bigger than GTA VI's map, whichever is larger) , able to be expanded into multiple different states in 2.0+ (Ch II). Fictious city names always.
 
-**Trophies:** Make names more funny.
+**Trophies:** Make names more funny + game-specific-custom designs for them
 
 ## 0. What Gets Kept vs. What Gets Replaced
 
