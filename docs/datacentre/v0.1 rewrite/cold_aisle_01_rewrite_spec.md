@@ -4,6 +4,8 @@
 
 **Date:** Dec 30, 2026 · **Purpose:** Exact, build-ready blueprint for **rewriting the `0.1` gameplay loop from the ground up** in Wave 2 (`0.2 → 0.4`)—including **Calls & Texts** (with all required phone assets in `public/coldasile`; note: trim/normalize gain at runtime since source files peak), the **GTA VI–style Consequence & Notification Center** (5-tier relationship knockoffs, reputation knockoffs, green/red deltas, Yasmani-style toasts), **Era Cutscenes + Animated Logos**, **Full Map & Guided GPS + Filters**, **GTA VI–style Settings & Accessibility Menu**, **Extra GTA VI–inspired Systems**, **Token-Efficient Claude 1.0 Execution Rules**, **Whole-Game Sidequests** (including missable & long-term impactful arcs), and **Self-Using Your Own AI** (internal personal & company use across the entire game, not just selling to customers).
 
+**Map Size:** Make it as big as GTA VI's map (or as big as CA, maybe bigger than GTA VI's map, whichever is larger) , able to be expanded into multiple different states in 2.0+ (Ch II). Fictious city names always.
+
 ## 0. What Gets Kept vs. What Gets Replaced
 
 | Keep from `0.1` / `0.2` (Do NOT Rewrite) | Rewrite From Scratch on SPARK (Wave 2) | 
