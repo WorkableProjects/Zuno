@@ -9,7 +9,7 @@ def ids(kind_const, unlock):
     block = re.search(kind_const + r": readonly Cosmetic\[\] = \[(.*?)\];", src, re.S).group(1)
     return [m.group(1) for m in re.finditer(r'\{ id: "([a-z0-9-]+)",[^}]*unlock: "' + unlock + '"', block)]
 
-ADMIN = "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')"
+ADMIN = "((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))"
 # Avatar JSON strings: no escapes (so "zuno" can't be smuggled in as \\u007auno), and the exclusive Zuno items only for the admin.
 AVATAR = "newData.isString() && newData.val().length <= 21000 && !newData.val().contains('\\\\') && (!newData.val().contains('\"zuno\"') || " + ADMIN + ")"
 
