@@ -10,7 +10,7 @@ const LETTERS: Partial<Record<Shape, [string, number]>> = {
   n: ["M0 36V24a12 12 0 0 1 24 0v12h-6V24a6 6 0 0 0-12 0v12z", 12], o: ["M12 12a12 12 0 1 1 0 24a12 12 0 1 1 0-24zm0 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12z", 12],
 };
 /** The marks are looked at from close by: they get four tiles each. */
-const place = (s: Shape) => { const i = SHAPES.indexOf(s); if (s === "markA" || s === "markB") return { x: s === "markA" ? 0 : 2 * TILE, y: 2 * TILE, s: 2 * TILE }; const k = i > 17 ? i - 2 : i; return k < 16 ? { x: (k % COLS) * TILE, y: Math.floor(k / COLS) * TILE, s: TILE } : { x: (4 + (k - 16)) * TILE, y: 2 * TILE, s: TILE }; };
+const place = (s: Shape) => { const i = SHAPES.indexOf(s); if (s === "markA" || s === "markB") return { x: s === "markA" ? 0 : 2 * TILE, y: 2 * TILE, s: 2 * TILE }; const k = i > 17 ? i - 2 : i; return k < 16 ? { x: (k % COLS) * TILE, y: Math.floor(k / COLS) * TILE, s: TILE } : { x: (4 + ((k - 16) % 4)) * TILE, y: (2 + Math.floor((k - 16) / 4)) * TILE, s: TILE }; };
 
 /** All the pictures, white, drawn once. `extra` is the one of the day. */
 export function atlas(extra: string): HTMLCanvasElement {
@@ -35,6 +35,7 @@ export function atlas(extra: string): HTMLCanvasElement {
   one("wave", () => lines(13, "M-100 34Q-74 34-58 4Q-34-52 14-46Q54-38 50-4Q44 18 22 10Q24 38 62 38Q82 38 100 24M-100 66Q-60 52-20 66T60 66T100 62"));
   one("eye", () => { lines(10, "M-94 0Q0-86 94 0Q0 86-94 0Z", 0.14); lines(9, circle(35)); g.beginPath(); g.ellipse(0, 0, 9, 27, 0, 0, 7); g.fill(); });
   one("gear", () => { let d = ""; for (let i = 0; i < 9; i++) for (const [o, r] of [[-0.3, 66], [-0.18, 90], [0.18, 90], [0.3, 66]]) { const a = (i / 9) * Math.PI * 2 + o; d += `${d ? "L" : "M"}${Math.cos(a) * r} ${Math.sin(a) * r}`; } lines(9, `${d}Z`, 0.18); lines(9, circle(30)); });
+  one("rack", () => { lines(10, "M-62-94H62V94H-62Z", 0.14); for (const y of [-56, 0, 56]) { lines(8, `M-42 ${y - 17}H42V${y + 17}H-42Z`, 0.3); lines(9, `M-24 ${y}H4M24 ${y}V${y + 0.5}`); } });
   const fade = (r: number, stops: [number, number][]) => { const q = g.createRadialGradient(0, 0, 0, 0, 0, r); stops.forEach(([o, a]) => q.addColorStop(o, `rgb(255 255 255 / ${a})`)); return q; };
   one("dot", () => { g.fillStyle = fade(126, [[0, 1], [0.12, 0.62], [0.36, 0.2], [0.7, 0.04], [1, 0]]); g.fillRect(-128, -128, 256, 256); g.fillStyle = "#fff"; });
   one("ring", () => { g.fillStyle = fade(126, [[0, 0], [0.8, 0], [0.9, 0.2], [0.945, 1], [0.965, 0.3], [1, 0]]); g.fillRect(-128, -128, 256, 256); g.fillStyle = "#fff"; });

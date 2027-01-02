@@ -5,7 +5,7 @@
  * muted toggle simply means silence. Nothing here can throw into the app.
  */
 
-export type SoundTheme = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "tidewater" | "kithward" | "upcycle";
+export type SoundTheme = "jeopardy" | "headbands" | "liar" | "rpg" | "blackjack" | "drawit" | "feud" | "gridiron" | "tidewater" | "kithward" | "upcycle" | "coldaisle";
 
 /**
  * Each game's track. A missing or broken file means silence: a game never
@@ -23,6 +23,7 @@ const TRACKS: Record<SoundTheme, string[]> = {
   tidewater: ["Tidewater.mp3"],
   kithward: ["Kithward.mp3"],
   upcycle: ["UPCYCLE.mp3"],
+  coldaisle: ["Cold Aisle.mp3"],
 };
 
 /** A song on Zuno Radio. `file` is its place under public/music. */

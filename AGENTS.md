@@ -110,7 +110,6 @@ component happened to see. Look at one with `&beat=<id>&show=none` on the dev pa
 
 - **Animation heavy, and its own.** Every board, card, ticker line, takeover and replay gate arrives, lives and leaves with motion that belongs to
   the package's shape and material. A page that only fades in is unfinished.
-
 - **Tickers.** Each package has its own card width, gap, count, timing, slant and settling in `TICKERS`; how many fit is worked out from the
   real width. There is **no wipe**: the line that is up slides down and away, and only then the next comes down from above. No other
   games: statistics only. A few games: a page of statistics between the scores. A full Sunday: scores, with one page of statistics per
@@ -187,3 +186,47 @@ PLAYS is an official part of the engine and the owner's name for it. Every snap 
 - CI: `test (1..6)`, `build`, and browsers on chromium, firefox, webkit, Pixel 7 and iPhone 13. WebKit has no graphics card there and does not
   say so: anything 3D outside a game measures the device first (`shell/stillness.ts`) and gives way to a drawing.
 - Deploying the site does not publish `database.rules.json`: that is done in the Firebase console.
+
+## 6. Model roster and routing
+
+Route tasks to the right model to protect paid quotas while keeping quality high. Remember: the owner's private details never go into the repository or to an outside service.
+
+### Quick routing table
+
+| Role | Model | Tier | Use it for |
+|---|---|---|---|
+| Deep architecture & hardest bugs | **Claude Opus** | Primary (Team) | Multi-file architecture, physics/sim invariants, hard bugs, final review |
+| Balanced coding & PR polish | **Claude Sonnet 5.6** | Primary (Team) | Feature implementation, UI/broadcast animations, clean PR diffs |
+| Fast primary workhorse | **GPT 6 Luna** | Primary | Everyday coding, quick iterations, structured edits |
+| Low-latency 1M context | **Gemini Helium** | Primary | Broad repo scans, long-context analysis, cross-file checks |
+| Default free coder | `opencode/opencode/deepseek-v4.1-flash-free` | Free (OpenCode) | Day-to-day coding, bug fixing, refactoring to save paid limits |
+| Fast private edits | `opencode/groq/openai/gpt-oss-120b` | Free (Groq) | Rapid iteration, tests, quick refactors |
+| Massive files & UI screenshots | `opencode/opencode/hy4-flash-free` | Free (OpenCode) | Large directories/logs (1M context) and UI/broadcast screenshot fixes |
+| Lightweight speedster (fallback only) | `opencode/groq/qwen/qwen3.8-27b` | Free (Groq) | Helpers, commits, types — **only when `gpt-oss-120b` hits a rate limit** |
+
+### Primary models (paid / account)
+
+- **Claude Opus (Team):** Deep architecture, tricky Jolt physics / `sim/` determinism bugs, and final review before opening or merging a PR.
+- **Claude Sonnet 5.6 (Team):** Strong everyday coding, complex broadcast package work, smart UI animations, and clean refactors.
+- **GPT 6 Luna:** Fast, reliable primary workhorse for everyday feature edits and structured code changes.
+- **Gemini Helium:** Low-latency 1M-context model for scanning large parts of the repo, checking `Record<Package, ...>` coverage, and cross-file reviews.
+
+### Free models (OpenCode + Groq)
+
+Use these to continue coding without burning Claude Opus, Sonnet 5.6, or GPT 6 Luna limits:
+
+#### `model:opencode/opencode/deepseek-v4.1-flash-free` — Best Overall Free Coder
+- **Why:** Strongest all-around coding logic, multi-file debugging, and tool-calling reliability in the free list, with a 200K context window and zero data retention (safe for private repos).
+- **Use it for:** Default day-to-day feature work, bug fixing, and refactoring when saving Claude Opus / GPT 6 Luna limits.
+
+#### `model:opencode/groq/openai/gpt-oss-120b` (Groq) — Best Fast Reasoning & Private Edits
+- **Why:** Runs at Groq's near-instant token speeds while still carrying 120B-class reasoning for complex logic, and Groq does not train on inputs by default.
+- **Use it for:** Rapid back-and-forth iteration, writing tests, and quick refactors where waiting on a slower model breaks flow. Keep an eye on Groq's free daily token cap if pasting huge files.
+
+#### `model:opencode/opencode/hy4-flash-free` — Best for Massive Files & UI Screenshots
+- **Why:** 1M-token context window plus native image/vision input, with zero data retention.
+- **Use it for:** Dumping large directories/logs into context at once, or pasting a screenshot of a broken UI / design mockup and asking it to fix the CSS/components.
+
+#### `model:opencode/groq/qwen/qwen3.8-27b` — Best Lightweight Speedster
+- **Why:** Very fast, strong at clean syntax/TypeScript/Python boilerplate, and provides a second high-throughput Groq quota pool once `gpt-oss-120b` hits a rate limit.
+- **Use it for:** Small helper functions, git commit messages, types/interfaces, and quick script generation. **ONLY use when `gpt-oss-120b` hits a rate limit.**

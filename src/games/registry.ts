@@ -7,6 +7,7 @@ import { GRIDIRON_TYPE, validateGridiron, type GridironFile } from "../game-file
 import { TIDEWATER_TYPE, validateTidewater, type TidewaterFile } from "../game-files/schema/tidewater";
 import { KITHWARD_TYPE, validateKithward, type KithwardFile } from "../game-files/schema/kithward";
 import { UPCYCLE_TYPE, validateUpcycle, type UpcycleFile } from "../game-files/schema/upcycle";
+import { COLDAISLE_TYPE, validateColdAisle, type ColdAisleFile } from "../game-files/schema/coldaisle";
 import { JEOPARDY_TYPE, countClues, validateJeopardy, type JeopardyFile } from "../game-files/schema/jeopardy";
 
 /**
@@ -358,6 +359,34 @@ const engines: GameEngine[] = [
         ["Saved run", k ? "Yes" : "No"],
         ["Act", k?.unlockedActs ?? "-"],
         ["Equity", k?.equity ?? 0],
+      ];
+    },
+    listing: () => null,
+  },
+  {
+    gameType: COLDAISLE_TYPE,
+    title: "Cold Aisle",
+    description: "Build servers part by part, grow one model, and expand a daylight machine room from a single desk to a ring round the sun.",
+    schemaVersions: [1],
+    hasBuilder: false,
+    appearance: { accentColor: "#2F7FD1", backgroundPreset: "horizon" },
+    font: { id: "saira", family: "Saira Variable" },
+    validate: validateColdAisle as GameEngine["validate"],
+    artwork: null,
+    players: "solo",
+    sampleFile: "coldaisle.zuno.json",
+    fileHolds: "a saved machine room",
+    buildTitle: "Cold Aisle save",
+    summarize: (f) => {
+      const s = (f as ColdAisleFile).content.save as { era?: number; model?: { name?: string } } | null;
+      return s ? `Saved room · Era ${s.era ?? 1}${s.model?.name ? ` · ${s.model.name}` : ""}` : "Three save slots";
+    },
+    stats: (f) => {
+      const s = (f as ColdAisleFile).content.save as { era?: number; servers?: unknown[]; plots?: unknown[] } | null;
+      return [
+        ["Saved room", s ? "Yes" : "No"],
+        ["Era", s?.era ?? "-"],
+        ["Servers", Array.isArray(s?.servers) ? s.servers.length : 0],
       ];
     },
     listing: () => null,

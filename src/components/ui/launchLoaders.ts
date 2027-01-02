@@ -31,4 +31,6 @@ export const LOADERS: Record<string, string> = {
   kithward: many(10, (i) => { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, x = Math.round(100 + Math.cos(a) * 46), y = Math.round(40 + Math.sin(a) * 28); return `<g class="ld-stone" ${at(i, 120)}><path d="M${x - 6} ${y - 4}h3v-4h6v4h3v12h-12Z"/></g>`; }) + `<path class="ld-flame" d="M96 44h8v-12h-4v-4h-4v8h-4v8h4Z"/>`,
   // Two cogs and a bar filling with parts.
   upcycle: `${[[62, 34, 1], [102, 46, -1]].map(([x, y, way]) => `<g transform="translate(${x} ${y})"><g class="ld-cog${way < 0 ? " is-back" : ""}">${many(8, (i) => `<rect x="-5" y="-27" width="10" height="11" rx="2" transform="rotate(${i * 45})"/>`)}<path fill-rule="evenodd" d="M-20 0a20 20 0 1 0 40 0a20 20 0 1 0-40 0ZM-7 0a7 7 0 1 1 14 0a7 7 0 1 1-14 0Z"/></g></g>`).join("")}${many(5, (i) => `<rect class="ld-part" ${at(i, 200)} x="140" y="${60 - i * 13}" width="40" height="10" rx="3"/>`)}`,
+  // Server rack bays sliding in and status lamps waking up down a cold aisle.
+  coldaisle: `<rect class="ld-paper" x="34" y="8" width="132" height="64" rx="4"/>${many(4, (i) => `<g class="ld-ca-blade" ${at(i, 170)}><rect x="44" y="${15 + i * 13}" width="112" height="10" rx="2"/><circle cx="52" cy="${20 + i * 13}" r="2.2"/><rect class="ld-ca-vent" x="64" y="${18 + i * 13}" width="84" height="4" rx="1"/></g>`)}`,
 };

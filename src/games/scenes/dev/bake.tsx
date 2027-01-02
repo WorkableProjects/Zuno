@@ -6,6 +6,7 @@ import { Parts3D } from "../../../components/backdrop/Parts3D";
 import { listEngines } from "../../registry";
 import { KithwardVista } from "../../kithward/KithwardVista";
 import { TidewaterVista } from "../../tidewater/TidewaterVista";
+import { ColdAisleVista } from "../../coldaisle/ColdAisleVista";
 import { GameScene } from "../GameScene";
 import { paint, vignette, type Baked } from "../stage/painter";
 import { SCENES } from "../stage/table";
@@ -22,7 +23,7 @@ const root = document.getElementById("root")!;
 root.style.setProperty("--game", accent);
 flushSync(() => createRoot(root).render(
   <div className="bg-scene">
-    {game === "tidewater" ? <TidewaterVista scene={variant} /> : game === "kithward" ? <KithwardVista scene={variant} /> : <GameScene game={id} light={light} />}
+    {game === "tidewater" ? <TidewaterVista scene={variant} /> : game === "kithward" ? <KithwardVista scene={variant} /> : game === "coldaisle" ? <ColdAisleVista /> : <GameScene game={id} light={light} />}
     {engine?.artwork && <Parts3D kind={engine.artwork} palette={scenePalette(accent)} />}
   </div>,
 ));

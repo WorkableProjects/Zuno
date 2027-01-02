@@ -54,10 +54,14 @@ import { TIDEWATER_TYPE, blankTidewaterFile, type TidewaterFile } from "../game-
 import { TidewaterPlay } from "../games/tidewater/TidewaterPlay";
 import { KITHWARD_TYPE, blankKithwardFile, type KithwardFile } from "../game-files/schema/kithward";
 import { UPCYCLE_TYPE, blankUpcycleFile, type UpcycleFile } from "../game-files/schema/upcycle";
+import { COLDAISLE_TYPE, blankColdAisleFile, type ColdAisleFile } from "../game-files/schema/coldaisle";
+import { again } from "../lib/again";
 // Kithward is a large solo game; its chunk loads only when it is opened.
 const KithwardPlay = lazy(() => import("../games/kithward/KithwardPlay").then((m) => ({ default: m.KithwardPlay })));
 // UPCYCLE is a large solo game too; its chunk loads only when it is opened.
 const UpcyclePlay = lazy(() => import("../games/upcycle/UpcyclePlay").then((m) => ({ default: m.UpcyclePlay })));
+// Cold Aisle is a large 3D solo game; load lazily with retries through again().
+const ColdAislePlay = lazy(() => again(() => import("../games/coldaisle/ColdAislePlay").then((m) => ({ default: m.ColdAislePlay }))));
 import type { RpgSettings } from "../game-files/schema/rpg";
 import { HEADBANDS_TYPE, blankHeadbandsFile, type HeadbandsFile } from "../game-files/schema/headbands";
 import { JEOPARDY_TYPE, type JeopardyFile } from "../game-files/schema/jeopardy";
@@ -126,7 +130,8 @@ type Screen =
   | { name: "gridiron"; file: GridironFile }
   | { name: "tidewater"; file: TidewaterFile }
   | { name: "kithward"; file: KithwardFile }
-  | { name: "upcycle"; file: UpcycleFile };
+  | { name: "upcycle"; file: UpcycleFile }
+  | { name: "coldaisle"; file: ColdAisleFile };
 
 function backdropForGame(game: LoadedGame): BackdropSpec {
   const { metadata, appearance } = game.file;
@@ -157,6 +162,7 @@ function backdropTheme(screen: Screen, tileGameType: string): SoundTheme {
   if (screen.name === "tidewater") return "tidewater";
   if (screen.name === "kithward") return "kithward";
   if (screen.name === "upcycle") return "upcycle";
+  if (screen.name === "coldaisle") return "coldaisle";
   if (screen.name === "partyLocal") return pick(screen.file.gameType);
   if (screen.name.startsWith("party")) return pick(partyByKind((screen as { kind: PartyKind }).kind).gameType);
   return "headbands";
@@ -199,6 +205,8 @@ function playingNow(screen: Screen): { gameType: string; online: boolean } | nul
       return { gameType: "kithward", online: false };
     case "upcycle":
       return { gameType: "upcycle", online: false };
+    case "coldaisle":
+      return { gameType: "coldaisle", online: false };
     case "partyOnline":
       return { gameType: partyByKind(screen.kind).gameType, online: true };
     default:
@@ -467,6 +475,7 @@ export function App() {
       else if (file.gameType === TIDEWATER_TYPE) push({ name: "tidewater", file: file as TidewaterFile });
       else if (file.gameType === KITHWARD_TYPE) push({ name: "kithward", file: file as KithwardFile });
       else if (file.gameType === UPCYCLE_TYPE) push({ name: "upcycle", file: file as UpcycleFile });
+      else if (file.gameType === COLDAISLE_TYPE) push({ name: "coldaisle", file: file as ColdAisleFile });
       else push({ name: "setup", game: game as LoadedGame<JeopardyFile> });
     },
     [push],
@@ -516,6 +525,7 @@ export function App() {
   else if (screen.name === "tidewater") backdrop = backdropForGame({ file: screen.file, filename: "tidewater", text: "", warnings: [] });
   else if (screen.name === "kithward") backdrop = backdropForGame({ file: screen.file, filename: "kithward", text: "", warnings: [] });
   else if (screen.name === "upcycle") backdrop = backdropForGame({ file: screen.file, filename: "upcycle", text: "", warnings: [] });
+  else if (screen.name === "coldaisle") backdrop = backdropForGame({ file: screen.file, filename: "coldaisle", text: "", warnings: [] });
   else if (screen.name === "rpgJoin") backdrop = backdropForGame({ file: blankRpgFile(), filename: "lobby", text: "", warnings: [] });
   else if (screen.name === "partyLocal") backdrop = backdropForGame({ file: screen.file, filename: "local", text: "", warnings: [] });
   else if (screen.name === "rpgLobby" || screen.name === "rpgOnline" || screen.name === "rpgLocal") backdrop = backdropForGame({ file: screen.file, filename: "lobby", text: "", warnings: [] });
@@ -553,7 +563,7 @@ export function App() {
 
   const online = lobbiesAvailable();
   /** Play: straight into a solo game, or to the screen that picks a file or a room. */
-  const openGame = (gameType: string) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : gameType === TIDEWATER_TYPE ? { name: "tidewater", file: blankTidewaterFile() } : gameType === KITHWARD_TYPE ? { name: "kithward", file: blankKithwardFile() } : gameType === UPCYCLE_TYPE ? { name: "upcycle", file: blankUpcycleFile() } : { name: "import", gameType });
+  const openGame = (gameType: string) => push(gameType === GRIDIRON_TYPE ? { name: "gridiron", file: blankGridironFile() } : gameType === TIDEWATER_TYPE ? { name: "tidewater", file: blankTidewaterFile() } : gameType === KITHWARD_TYPE ? { name: "kithward", file: blankKithwardFile() } : gameType === UPCYCLE_TYPE ? { name: "upcycle", file: blankUpcycleFile() } : gameType === COLDAISLE_TYPE ? { name: "coldaisle", file: blankColdAisleFile() } : { name: "import", gameType });
   /** The way home from anywhere: out of the game (which may ask first), and onto the row of games. */
   const goHome = () => {
     if (screen.name === "dashboard" || screen.name === "game") {
@@ -794,6 +804,11 @@ export function App() {
       {screen.name === "upcycle" && (
         <Suspense fallback={<p className="up-loading" role="status">Opening UPCYCLE…</p>}>
           <SafeScreen what="UPCYCLE" back="Back to Zuno" onBack={home}><UpcyclePlay key={stack.length} file={screen.file} onExit={home} /></SafeScreen>
+        </Suspense>
+      )}
+      {screen.name === "coldaisle" && (
+        <Suspense fallback={<p className="ca-loading" role="status">Opening Cold Aisle...</p>}>
+          <SafeScreen what="Cold Aisle" back="Back to Zuno" onBack={home}><ColdAislePlay key={stack.length} file={screen.file} onExit={home} /></SafeScreen>
         </Suspense>
       )}
       {screen.name === "liarPlay" && <LiarGame key={stack.length} file={screen.game.file} names={screen.names} options={screen.options} onAgain={pop} onExit={exitGame} />}

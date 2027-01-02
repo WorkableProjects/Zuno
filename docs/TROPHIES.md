@@ -330,6 +330,211 @@ Written by `scripts/trophy-list.mjs` from `src/lib/trophyData.ts`. To change a n
 | In Before the Line | Be one of the first 100 people here, or keep a group of yours going for a year. | Gold | Missable |
 | Knows Everybody at the Party | Earn every other Friends and messages trophy. | Platinum | |
 
+## Cold Aisle (200)
+
+| Name | What to do | Metal | |
+|---|---|---|---|
+| Hello, World | Earn your first token. | Bronze |  |
+| It Guessed a Letter | Run your first prediction. | Bronze |  |
+| Desk Job | Own 10 units of desk hardware. | Bronze |  |
+| Fan Noise | Hit your first heat throttle. | Bronze |  |
+| Tripped Breaker | Run out of power for the first time. | Bronze |  |
+| Paying Customer | Sell to your first API customer. | Bronze |  |
+| Loss Going Down | Finish your first training run. | Bronze |  |
+| Batch of One | Buy your first batching upgrade. | Bronze |  |
+| Out of the Bedroom | Reach the Garage. | Bronze |  |
+| Closet Case | Reach the Server Closet. | Bronze |  |
+| Room for Racks | Reach the Server Room. | Bronze |  |
+| Caged In | Reach the Colocation Cage. | Silver |  |
+| Hall Pass | Reach the first Data Hall. | Silver |  |
+| Water Works | Reach the Liquid Campus. | Silver |  |
+| Own the Meter | Reach the Power Plant. | Silver |  |
+| More Than One Roof | Reach the World Grid. | Silver |  |
+| Low Orbit | Reach Orbit. | Gold |  |
+| Past the Map | Finish the last hardware tier. | Gold |  |
+| A Thousand Words | Make 1K tokens. | Bronze |  |
+| Million Token Club | Make 1M tokens. | Bronze |  |
+| Billion Served | Make 1B tokens. | Bronze |  |
+| Trillion Talk | Make 1T tokens. | Silver |  |
+| Quadrillion Quips | Make 1Qa tokens. | Silver |  |
+| Numbers Need Names | Make 1Qi tokens. | Silver |  |
+| Scientific Notation | Make 1e30 tokens. | Silver |  |
+| The Counter Gave Up | Make 1e42 tokens. | Gold |  |
+| Ramen Money | Earn $1K. | Bronze |  |
+| Seed Round | Earn $1M. | Bronze |  |
+| Unicorn | Earn $1B. | Bronze |  |
+| Bigger Than a Country | Earn $1T. | Silver |  |
+| Money Is a Rounding Error | Earn $1e30. | Gold |  |
+| Row of Twelve | Fill one full rack row. | Bronze |  |
+| Cable Management | Link 50 racks with fibre. | Bronze |  |
+| Hot Aisle, Cold Aisle | Build a contained aisle. | Bronze |  |
+| Liquid Assets | Install 25 coolant loops. | Bronze |  |
+| PUE 1.2 | Run a hall at PUE 1.2 or lower. | Silver |  |
+| PUE 1.05 | Run a hall at PUE 1.05 or lower. | Gold |  |
+| Full Plate | Buy 100 of one building. | Bronze |  |
+| Stacked | Buy 300 of one building. | Silver |  |
+| Nothing Idle | Hold 95% utilisation for 10 minutes. | Bronze |  |
+| Redundant | Survive a grid outage on backup. | Silver |  |
+| New Wall, Who Dis | Buy your first land plot. | Bronze |  |
+| Good Neighbours | Own 10 plots. | Bronze |  |
+| Sprawl | Own 25 plots. | Silver |  |
+| Zoning Board Nightmare | Own 60 plots. | Silver |  |
+| All of It | Own every plot on the map. | Gold |  |
+| Second Home | Open a second campus. | Silver |  |
+| Every Time Zone | Open a campus on every continent. | Gold | Only a few |
+| Autocomplete | Ship the bigram model. | Bronze |  |
+| Chatty | Ship your first chat model. | Bronze |  |
+| Attention Paid | Unlock attention. | Bronze |  |
+| Long Memory | Reach a 1M token context. | Silver |  |
+| Image Gen Ready | Unlock image generation. | Bronze |  |
+| Say It Back | Unlock speech. | Bronze |  |
+| Moving Pictures | Unlock video. | Silver |  |
+| Think First | Unlock reasoning. | Silver |  |
+| Has Tools | Unlock agents. | Silver |  |
+| World Builder | Unlock world models. | Gold |  |
+| Pure Noise | Watch a full denoise from step 0. | Bronze |  |
+| Six Fingers | Ship an image model undertrained. | Bronze |  |
+| Five Fingers | Fix the hands. | Bronze |  |
+| Gallery Wall | Save 25 different generated images. | Silver |  |
+| Fifty Steps | Run a 50 step image job. | Bronze |  |
+| One Step Wonder | Unlock one step distillation. | Silver |  |
+| First Branch | Buy your first skill. | Bronze |  |
+| Specialist | Finish one skill branch. | Bronze |  |
+| Double Major | Finish two skill branches. | Silver |  |
+| Full Ride | Finish four skill branches. | Silver |  |
+| Know It All | Buy every skill node. | Gold | Only a few |
+| Keystone | Buy your first keystone. | Bronze |  |
+| No Regrets | Respec your skill tree. | Bronze |  |
+| Version Two | Release your first new model. | Bronze |  |
+| Point Releases | Release 5 models. | Bronze |  |
+| Model Zoo | Release 25 models. | Silver |  |
+| Deprecated | Release 100 models. | Gold |  |
+| Open Weights | Bank 1K Weights. | Silver |  |
+| Heavyweight | Bank 1M Weights. | Gold |  |
+| Set and Forget | Hire your first auto-buyer. | Bronze |  |
+| Lights Out | Automate every building in a hall. | Silver |  |
+| While You Were Out | Collect offline earnings. | Bronze |  |
+| Night Shift | Collect a full offline cap. | Bronze |  |
+| Perfect Batch | Clear a request surge with no drops. | Silver |  |
+| Firefighter | Fix 25 incidents by hand. | Silver |  |
+| Good Call | Win 10 demand forecasts. | Silver |  |
+| Speedrun | Reach the Garage in 30 minutes. | Silver | Missable |
+| Turn It Off and On | Restart one server 10 times. | Bronze | Hidden |
+| Touch Grass | Look outside the window. | Bronze | Hidden |
+| Ask It Anything | Ask the model who you are. | Bronze | Hidden |
+| It Says Sorry | Catch 10 wrong answers. | Bronze | Hidden |
+| First Contract | Sign an enterprise contract. | Bronze |  |
+| Five Nines | Keep 99.999% uptime for one hour. | Silver |  |
+| Rate Limited | Turn away 1K requests. | Bronze |  |
+| Household Name | Serve 1B requests. | Silver |  |
+| Sunny Side | Build a solar field. | Bronze |  |
+| Split the Atom | Build a reactor. | Silver |  |
+| Off the Grid | Make all your own power. | Silver |  |
+| Lights On | Play through a full day and night. | Bronze |  |
+| Tour Guide | Fly the camera over every building. | Bronze |  |
+| Centurion | Play for 100 hours. | Silver |  |
+| First Screwdriver | Assemble your first server. | Bronze |  |
+| It Posts | Boot a server on the first try. | Bronze |  |
+| Three Short Beeps | Boot with a missing part. | Bronze |  |
+| Wrong Socket | Try to fit an incompatible CPU. | Bronze |  |
+| Paste Master | Apply thermal paste perfectly 10 times. | Bronze |  |
+| Magic Smoke | Burn out a part. | Bronze |  |
+| Silent Night | Finish a server with no fan over 30% load. | Bronze |  |
+| Overclocker | Run a stable overclock. | Bronze |  |
+| Edge of Stable | Hold the top overclock for 1 hour. | Silver |  |
+| Clean Build | Route every cable in one server. | Bronze |  |
+| Spaghetti Code | Run a server with every cable crossed. | Bronze |  |
+| Blueprint | Save your first server design. | Bronze |  |
+| Copy Paste | Build 100 servers from one blueprint. | Silver |  |
+| Parts Hoarder | Own every part at least once. | Gold |  |
+| Flagship | Build a server with all top tier parts. | Silver |  |
+| Used But Not Abused | Buy a part from the used market. | Bronze |  |
+| Read the Label | Spot a fake part before buying. | Bronze |  |
+| Full Slots | Fill every slot on an 8 card board. | Bronze |  |
+| Under Water | Build your first liquid sled. | Bronze |  |
+| Deep Bath | Build an immersion tank. | Silver |  |
+| One Million | Reach 1 pM. | Bronze |  |
+| Billionaire Brain | Reach 1,000 pM. | Bronze |  |
+| Trillion Club | Reach 1,000,000 pM. | Gold |  |
+| Too Big to Fit | Start a model your memory cannot hold. | Bronze |  |
+| Shrink Ray | Halve a model with no II lost. | Bronze |  |
+| Small but Mighty | Reach II 50 under 1,000 pM. | Silver |  |
+| Sharp as a Tack | Reach II 25. | Bronze |  |
+| Honor Roll | Reach II 75. | Silver |  |
+| Genius Grant | Reach II 100. | Silver |  |
+| Off the Chart | Reach II 150. | Gold |  |
+| Good Talker | Max the Chat skill. | Silver |  |
+| Ships on Friday | Max the Code skill. | Silver |  |
+| Look, No Hands | Max Computer Use. | Silver |  |
+| Read the Whole PDF | Max File Handling. | Silver |  |
+| Twenty Twenty | Max Vision. | Silver |  |
+| Art Department | Max Image Generation. | Silver |  |
+| Golden Voice | Max Voice. | Silver |  |
+| Director’s Cut | Max Video. | Silver |  |
+| Show Your Work | Max Reasoning. | Silver |  |
+| Carry the One | Max Math. | Silver |  |
+| Cite Your Sources | Max Web Search. | Silver |  |
+| Never Forgets | Max Memory. | Silver |  |
+| Polyglot | Max Translation. | Silver |  |
+| Peer Review | Max Science. | Silver |  |
+| Hands On Deck | Max Robotics. | Silver |  |
+| Team Player | Run 100 agents on one job. | Silver |  |
+| Do No Harm | Max Safety. | Silver |  |
+| Renaissance Model | Hold level III in every skill. | Gold |  |
+| Jack of All Trades | Max every skill. | Gold | Only a few |
+| Data Miner | Collect your first terabyte. | Bronze |  |
+| Garbage In | Train on unfiltered data. | Bronze |  |
+| Squeaky Clean | Train on data rated 100% clean. | Bronze |  |
+| Fair and Square | Train only on licensed data. | Bronze |  |
+| Benchmarked | Top a public leaderboard. | Bronze |  |
+| Overfit | Ace a test and fail the real job. | Bronze |  |
+| Early Stopping | Stop training at the best moment. | Bronze |  |
+| No Sleep | Finish a 24 hour training run. | Bronze |  |
+| Checkpoint Saved | Recover a crashed training run. | Bronze |  |
+| Contract Killer | Complete 500 contracts. | Silver |  |
+| Paradigm Shift | Do your first paradigm shift. | Silver |  |
+| First Words | Read the very first thing your model says. | Silver | Missable, Hidden |
+| The Cat | Find the cat in the server room. | Bronze | Hidden |
+| Seven of Them | Find all seven sticky notes. | Bronze | Hidden |
+| Cheat Thermostat | Enter the old cheat code on the thermostat. | Bronze | Hidden |
+| 3 AM Thoughts | Talk to the model at 3 AM. | Bronze | Hidden |
+| Duck Debugger | Explain a fault to the rubber duck. | Bronze | Hidden |
+| The Basement | Find the door under Era 1. | Bronze | Hidden |
+| Old Friend | Boot your first laptop in Orbit. | Bronze | Hidden |
+| Hello Again | Ask the model to remember your first words. | Bronze | Hidden |
+| Blue Screen | Crash a server in the most dramatic way. | Bronze | Hidden |
+| Forty Two | Hold exactly 42 of five buildings. | Bronze | Hidden |
+| Please and Thank You | Be polite to the model 100 times. | Bronze | Hidden |
+| Do You Dream | Watch the idle model for 10 minutes. | Bronze | Hidden |
+| Haunted Rack | Find the rack that draws power while off. | Bronze | Hidden |
+| Signal From Orbit | Decode the orbital message. | Gold | Hidden, Only a few |
+| The Other Lab | Find the rival’s abandoned campus. | Bronze | Hidden |
+| Pixel Perfect | Hide a picture in the floor with racks. | Bronze | Hidden |
+| Morse Rack | Spell a word with status lights. | Bronze | Hidden |
+| Zero Days | Restore from a ransomware attack. | Bronze | Hidden |
+| Meta | Train the model on its own game manual. | Bronze | Hidden |
+| Day One Believer | Keep your first customer to Era 5. | Silver | Missable |
+| No Burnouts | Reach Era 4 without burning a part. | Silver | Missable |
+| First Try | Pass your first benchmark at once. | Silver | Missable |
+| Bootstrapped | Reach Era 3 without a loan. | Silver | Missable |
+| Honest Machine | Reach Era 6 with no misleading answer. | Silver | Missable |
+| By Hand | Reach Era 3 with no auto-buyer. | Silver | Missable |
+| The Original | Keep your first server running to Orbit. | Gold | Missable, Only a few |
+| The Offer | Turn down the buyout before Era 5. | Silver | Missable |
+| Founding Data | Keep your first dataset untouched. | Silver | Missable |
+| Blackout Hero | Save every job in the first blackout. | Silver | Missable |
+| One Shot Launch | Launch orbital compute first time. | Silver | Missable |
+| Secret Keeper | Never leak a customer’s file. | Silver | Missable |
+| Deadline Legend | Meet every contract deadline in an era. | Silver | Missable |
+| Green From Day One | Never buy fossil power. | Gold | Missable |
+| Moonshot | Build a data hall on the Moon. | Gold |  |
+| Dyson Draft | Build the first ring of sun collectors. | Gold |  |
+| Million Servers | Run 1M servers at once. | Gold |  |
+| Ten Dot Oh | Release your tenth model family. | Silver |  |
+| All Systems | Have every step of the loop automated. | Silver |  |
+| Full Circle | Finish the game and start a new save. | Bronze |  |
+| Technological Singularity | Earn every other Cold Aisle trophy. | Platinum | |
+
 ## Zuno itself
 
 - Well, That's Started

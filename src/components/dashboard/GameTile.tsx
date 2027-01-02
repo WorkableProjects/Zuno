@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Plus, Sticker } from "lucide-react";
 import type { RailItem } from "./railItems";
 
-const COVERS = new Set(["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward", "upcycle"]);
+const COVERS = new Set(["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward", "upcycle", "coldaisle"]);
 
 /** A game's logo: its initials standing in front of something from the game. One set, rendered in 3D with the same camera and light. */
 export function TileCover({ gameType }: { gameType: string }) {

@@ -53,7 +53,7 @@ export interface Progress {
   at?: number;
 }
 
-const GAME_TYPES = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward", "upcycle"];
+const GAME_TYPES = ["jeopardy", "headbands", "liar", "rpg", "blackjack", "drawit", "feud", "gridiron", "tidewater", "kithward", "upcycle", "coldaisle"];
 
 const addSeen = (p: Progress, v: string) => {
   const seen = new Set(p.seen ?? []);
@@ -87,7 +87,7 @@ const EARNABLE: readonly AchievementDef[] = Object.entries(TROPHY_ROWS).flatMap(
 })));
 
 const othersOf = (gameType: string) => EARNABLE.filter((a) => a.gameType === gameType);
-const GAME_NAMES: Record<string, string> = { social: "friends and messages",  gridiron: "Gridiron GM", tidewater: "Tidewater", kithward: "Kithward", upcycle: "UPCYCLE", jeopardy: "Jeopardy", headbands: "Headbands", liar: "LIAR", rpg: "Rock Paper Gamble", blackjack: "Blackjack", drawit: "Draw It", feud: "Survey Feud" };
+const GAME_NAMES: Record<string, string> = { social: "friends and messages",  gridiron: "Gridiron GM", tidewater: "Tidewater", kithward: "Kithward", upcycle: "UPCYCLE", jeopardy: "Jeopardy", headbands: "Headbands", liar: "LIAR", rpg: "Rock Paper Gamble", blackjack: "Blackjack", drawit: "Draw It", feud: "Survey Feud", coldaisle: "Cold Aisle" };
 /** The one platinum of a game: all of its other trophies. Whoever has it keeps it when a game gets new ones. */
 const PLATINUMS: readonly AchievementDef[] = Object.entries(PLATINUM_ROWS).map(([gameType, [id, label]]) => ({ id, label, description: `Earn every other ${GAME_NAMES[gameType]} trophy.`, goal: othersOf(gameType).length, tier: "platinum", gameType, step: () => null }));
 /** Zuno's own gold, for the first platinum anywhere. */

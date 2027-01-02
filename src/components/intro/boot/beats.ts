@@ -24,12 +24,12 @@ export const SKIP_AFTER = 0.5;
 
 export type Rgb = [number, number, number];
 /** Names of the pictures in the atlas (draw.ts). */
-export const SHAPES = ["board", "ask", "pulse", "coin", "card", "scribble", "answers", "ball", "wave", "eye", "gear", "dot", "ring", "streak", "flake", "extra", "markA", "markB", "z", "u", "n", "o"] as const;
+export const SHAPES = ["board", "ask", "pulse", "coin", "card", "scribble", "answers", "ball", "wave", "eye", "gear", "dot", "ring", "streak", "flake", "extra", "markA", "markB", "z", "u", "n", "o", "rack"] as const;
 export type Shape = (typeof SHAPES)[number];
 /** The games in the order they fly past, each in its own color. */
 export const GAMES: readonly [Shape, Rgb][] = [
   ["board", [0.47, 0.72, 1]], ["ask", [1, 0.71, 0.33]], ["pulse", [1, 0.42, 0.55]], ["coin", [0.62, 0.42, 1]], ["card", [0.3, 0.85, 0.5]], ["scribble", [1, 0.75, 0.2]],
-  ["answers", [0.35, 0.55, 1]], ["ball", [0.35, 0.9, 0.45]], ["wave", [0.25, 0.82, 0.88]], ["eye", [1, 0.72, 0.35]], ["gear", [0.95, 0.65, 0.38]],
+  ["answers", [0.35, 0.55, 1]], ["ball", [0.35, 0.9, 0.45]], ["wave", [0.25, 0.82, 0.88]], ["eye", [1, 0.72, 0.35]], ["gear", [0.95, 0.65, 0.38]], ["rack", [0.3, 0.6, 0.95]],
 ];
 
 /** A flat picture in space. x and y in half screen heights at depth 1; z is depth, with 1 where nothing is larger or smaller. */
