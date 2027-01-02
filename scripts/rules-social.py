@@ -6,7 +6,7 @@ path = pathlib.Path(__file__).resolve().parent.parent / "database.rules.json"
 rules = json.loads(path.read_text())
 r = rules["rules"]
 
-ADMIN = "((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))"
+ADMIN = "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')"
 ME = "auth != null && auth.uid === $uid"
 has = lambda *p: "root" + "".join(f".child({x})" for x in p) + ".exists()"
 q = lambda s: f"'{s}'"

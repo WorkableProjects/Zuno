@@ -37,7 +37,7 @@ def emoji_tile(ch, scale=1.0, angle=0.0):
     side = max(glyph.size)
     square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     square.paste(glyph, ((side - glyph.size[0]) // 2, (side - glyph.size[1]) // 2), glyph)
-    s = max(8, int(SIZE * SS * 0.7 * scale))
+    s = max(8, int(SIZE * SS * 0.78 * scale))
     tile = square.resize((s, s), Image.LANCZOS)
     big = frame()
     big.paste(tile, ((SIZE * SS - s) // 2, (SIZE * SS - s) // 2), tile)
@@ -148,9 +148,9 @@ def save(name, frames):
 
 if HAVE_EMOJI:
     save("thumbs-up", bounce_frames("👍", 6))
-    save("fire", pulse_frames("🔥", 0.12))
+    save("fire", pulse_frames("🔥", 0.18))
     save("trophy", bounce_frames("🏆", 4))
-    save("heart", pulse_frames("❤️", 0.14))
+    save("heart", pulse_frames("❤️", 0.22))
     save("soccer", bounce_frames("⚽", 20))
     save("basketball", bounce_frames("🏀", 10))
     save("clap", bounce_frames("👏", 5))
