@@ -15,7 +15,7 @@ When a rule here and an old document disagree, this file wins. When the owner sa
 - A failure in CI is real until it is explained. "Flaky" and "slow machine" are not explanations.
 - **Say what was not tested.** No made-up claims in release notes, pull requests or chat. Frame rate on a real graphics card, sound by ear
   and how something looks cannot be judged from a test.
-- Every change that a player can notice gets a line in `docs/release-notes/`.
+- Every change that a player can notice gets a line in `docs/release-notes/`. A new version gets its own file (`10.0.1.md`, never a copy of the last): move its section out of the previous file so nothing is said twice, then check `src/lib/releaseNotes.ts` still sorts the new name first (it reads major.minor.patch; anything else falls to last). Settings, App previews every file in that folder.
 - Keep answers short and plain: no fluff, no hype.
 - The owner's name, email and other private details never go into the repository or to an outside service.
 
@@ -187,3 +187,4 @@ PLAYS is an official part of the engine and the owner's name for it. Every snap 
 - CI: `test (1..6)`, `build`, and browsers on chromium, firefox, webkit, Pixel 7 and iPhone 13. WebKit has no graphics card there and does not
   say so: anything 3D outside a game measures the device first (`shell/stillness.ts`) and gives way to a drawing.
 - Deploying the site does not publish `database.rules.json`: that is done in the Firebase console.
+- Rules are generated, never edited by hand: `python3 scripts/rules-cosmetics.py` then `python3 scripts/rules-social.py`. Before pasting the result anywhere, check it parses as JSON and every rule expression has balanced parentheses (a console "missing ;" or "Expected '{'" is usually one stray paren or a rule key missing its dot). The rules language has no `numChildren()`: anything that must count children keeps its own count field beside them, updated in the same write.
