@@ -6,6 +6,7 @@ import { useRoom } from "../../lib/room";
 import { chatName, editMessage, IN, markSeen, personOf, pin, react, report, runsGroup, searchChat, send, takeBack, typing, useSocial, watchThread, type Draft, type Thread } from "../../lib/social";
 import { useProfile } from "../../lib/profile";
 import { gifPath, searchGifs } from "../../lib/gifCatalogue";
+import { OWNER_UID } from "../../lib/cosmetics";
 import { gameOfRoom, gifFrom, isGifLink, MEDIA_MAX, onlyEmoji, ROOM_RE, rowsOf, streakNow, TEXT_MAX, type Message } from "../../lib/socialCore";
 import { MessageText } from "../ui/RichText";
 import { TileCover } from "../dashboard/GameTile";
@@ -24,7 +25,7 @@ function Words({ t }: { t: string }) {
 /** One chat: what was said, and the place to say something. Used by the page and by the control center, which leaves out what does not fit. */
 export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; small?: boolean; head?: React.ReactNode; onJoin: (room: string) => void }) {
   const s = useSocial(), chat = s.chats[cid], me = s.me!, room = useRoom(), profile = useProfile();
-  const adminMe = !!profile?.admin, [asZuno, setAsZuno] = useState(false);
+  const adminMe = !!profile?.admin, ownerMe = me === OWNER_UID, [asZuno, setAsZuno] = useState(false);
   const [n, setN] = useState(small ? 30 : 60), [th, setTh] = useState<Thread>({ list: [], ready: false, reactions: {}, seen: {}, typing: {}, more: false });
   const [text, setText] = useState(() => drafts.get(cid) ?? ""), [re, setRe] = useState<Message | null>(null), [edit, setEdit] = useState<Message | null>(null), [tray, setTray] = useState<"smile" | "sticker" | "gif" | null>(null);
   const [menu, setMenu] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null), [busy, setBusy] = useState(false), [large, setLarge] = useState<string | null>(null), [flag, setFlag] = useState<Message | null>(null);
@@ -72,7 +73,7 @@ export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; 
     setText("");
     typing(cid, false); wrote.current = 0;
     const gif = isGifLink(t) ? gifFrom(t) : null;
-    const ok = await say(gif ? { k: "gif", gif } : { k: "text", t, ...(adminMe && asZuno ? { off: true } : {}) });
+    const ok = await say(gif ? { k: "gif", gif } : { k: "text", t, ...(ownerMe && asZuno ? { off: true } : {}) });
     if (!ok) setText(t); else setAsZuno(false);
     field.current?.focus();
   };
@@ -177,8 +178,8 @@ export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; 
             <button type="button" aria-label="Code" onClick={() => wrap("`", "`", "code")}>{"</>"}</button>
             <button type="button" aria-label="Math" onClick={() => wrap("$", "$", "x^2")}>$x$</button>
             <button type="button" aria-label="Display math" onClick={() => wrap("$$", "$$", "x^2")}>$$x$$</button>
-            {adminMe && <button type="button" className={asZuno ? "is-on" : ""} aria-pressed={asZuno} aria-label="Send as Zuno" title="Send as Zuno, the official team account" onClick={() => setAsZuno(!asZuno)}><ZunoFace size={18} /></button>}
-            {adminMe && asZuno && <small>Sending as Zuno, not as you</small>}
+            {ownerMe && <button type="button" className={asZuno ? "is-on" : ""} aria-pressed={asZuno} aria-label="Send as Zuno" title="Send as Zuno, the official team account" onClick={() => setAsZuno(!asZuno)}><ZunoFace size={18} /></button>}
+            {ownerMe && asZuno && <small>Sending as Zuno, not as you</small>}
             {!adminMe && <small>**bold** *italic* `code` $math$</small>}
           </div>
           <div className="so-bar">
