@@ -1114,7 +1114,7 @@
             ".validate": "newData.isNumber()"
           },
           "off": {
-            ".validate": "newData.val() === true && (auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12')"
+            ".validate": "newData.val() === true && ((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))"
           },
           "gif": {
             ".validate": "newData.isString() && newData.val().length <= 300 && (newData.val().matches(/^https:\\/\\/([a-z0-9-]+\\.)*(giphy\\.com|tenor\\.com|imgur\\.com)\\//) || newData.val().matches(/^([A-Za-z0-9_-]+\\/)*gifs\\/[a-z0-9-]+\\.gif$/))"
@@ -1240,7 +1240,6 @@
       }
     },
     "bans": {
-      ".read": "((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))",
       "$uid": {
         ".read": "(auth != null && auth.uid === $uid) || ((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))",
         ".write": "((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))",
