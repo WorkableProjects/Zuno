@@ -4,6 +4,7 @@ import { playedAgo } from "../../lib/playStats";
 import { isOnline, onlyEmoji, type Chat, type Person, type Presence } from "../../lib/socialCore";
 import { personOf, picture, type SocialState } from "../../lib/social";
 import { Avatar } from "../avatar/AvatarView";
+import { ZunoMark } from "../brand/Logo";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { Sidekick, type Mood } from "../cosmetics/Party";
 
@@ -21,9 +22,13 @@ export function doing(p: Presence | undefined): string {
 export function Face({ p, presence, size = 40 }: { p: Person; presence?: Presence; size?: number }) {
   return <span className="so-face" data-on={isOnline(presence) ? (presence?.game ? "playing" : "here") : undefined}><Avatar name={p.name} avatar={p.avatar} size={size} /></span>;
 }
-/** Zuno itself: the face on an official message, so it never reads as one player's words. */
+/** Zuno itself: the Zuno mark on an official message, so it never reads as one player's words. */
 export function ZunoFace({ size = 40 }: { size?: number }) {
-  return <span className="so-zuno-face" style={{ width: size, height: size, fontSize: Math.round(size * 0.52) }} role="img" aria-label="Zuno">Z</span>;
+  return (
+    <span className="so-zuno-face" style={{ width: size, height: size }} role="img" aria-label="Zuno">
+      <ZunoMark size={Math.round(size * 0.68)} flat />
+    </span>
+  );
 }
 /** One picture for a chat: the other one's, or up to three of a group's, or the dress the group wears. */
 export function ChatFace({ s, c, size = 44 }: { s: SocialState; c: Chat; size?: number }) {
