@@ -5,7 +5,7 @@ import { reportEvent } from "./achievements";
 import { getPlayStats, subscribePlayStats } from "./playStats";
 import type { Profile } from "./profile";
 import { KINDS } from "./cosmetics";
-import { byPresence, cleanChat, cleanMessage, cleanPerson, cleanPresence, cleanPrivacy, dayOf, dmId, gist, GROUP_MAX, GROUP_NAME_MAX, HI_MAX, nextStreak, SAY_MAX, sendMoments, TEXT_MAX, wasGhosted, type Chat, type Message, type Mine, type Person, type Presence, type Privacy } from "./socialCore";
+import { byPresence, cleanChat, cleanMessage, cleanPerson, cleanPresence, cleanPrivacy, dayOf, dmId, gist, GROUP_MAX, GROUP_NAME_MAX, HI_MAX, nextStreak, runsGroup, SAY_MAX, sendMoments, TEXT_MAX, wasGhosted, type Chat, type GroupLook, type Message, type Mine, type Person, type Presence, type Privacy } from "./socialCore";
 
 /**
  * Friends and messages, live. One store for the whole of Zuno: the page, the control center and the notices read the same one. It
@@ -118,14 +118,14 @@ export async function openDm(uid: string): Promise<string> {
   const m = me(), { id, a, b } = dmId(m, uid);
   if (state.chats[id]) return id;
   const there = await get(at(`chats/${id}/kind`)).then((s) => s.exists()).catch(() => false);
-  if (!there) await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "dm", a, b, at: serverTimestamp(), members: { [a]: serverTimestamp(), [b]: serverTimestamp() } }, [`inbox/${m}/${id}`]: serverTimestamp(), [`inbox/${uid}/${id}`]: serverTimestamp() }), "You can only message friends.");
+  if (!there) await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "dm", a, b, at: serverTimestamp(), n: 2, members: { [a]: serverTimestamp(), [b]: serverTimestamp() } }, [`inbox/${m}/${id}`]: serverTimestamp(), [`inbox/${uid}/${id}`]: serverTimestamp() }), "You can only message friends.");
   else await set(at(`inbox/${m}/${id}`), serverTimestamp()).catch(() => undefined);
   watchChat(id, false);
   return id;
 }
 export async function makeGroup(name: string, uids: readonly string[]): Promise<string> {
   const m = me(), all = [...new Set([m, ...uids])].slice(0, GROUP_MAX), id = `g_${push(at("chats")).key!.replace(/[^A-Za-z0-9_-]/g, "")}`;
-  await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "group", name: name.trim().slice(0, GROUP_NAME_MAX) || "New group", owner: m, at: serverTimestamp(), members: Object.fromEntries(all.map((u) => [u, serverTimestamp()])) }, ...Object.fromEntries(all.map((u) => [`inbox/${u}/${id}`, serverTimestamp()])) }), "Only friends can be added.");
+  await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "group", name: name.trim().slice(0, GROUP_NAME_MAX) || "New group", owner: m, at: serverTimestamp(), n: all.length, members: Object.fromEntries(all.map((u) => [u, serverTimestamp()])) }, ...Object.fromEntries(all.map((u) => [`inbox/${u}/${id}`, serverTimestamp()])) }), "Only friends can be added.");
   watchChat(id, false);
   moment("group");
   if (all.length >= 5) moment("group-5");
@@ -133,19 +133,50 @@ export async function makeGroup(name: string, uids: readonly string[]): Promise<
   return id;
 }
 export async function addToGroup(cid: string, uids: readonly string[]): Promise<void> {
-  const have = Object.keys(state.chats[cid]?.members ?? {}).length;
-  if (have + uids.length > GROUP_MAX) throw new Error(`A group holds ${GROUP_MAX}.`);
-  for (const u of uids) await ask(() => update(at("/"), { [`chats/${cid}/members/${u}`]: serverTimestamp(), [`inbox/${u}/${cid}`]: serverTimestamp() }).catch(() => set(at(`chats/${cid}/members/${u}`), serverTimestamp())), "Only your own friends can be added.");
+  const list = Object.keys(state.chats[cid]?.members ?? {});
+  let total = list.length;
+  if (total + uids.length > GROUP_MAX) throw new Error(`A group holds ${GROUP_MAX}.`);
+  for (const u of uids) {
+    if (!list.includes(u)) total++;
+    await ask(() => update(at("/"), { [`chats/${cid}/members/${u}`]: serverTimestamp(), [`chats/${cid}/n`]: total, [`inbox/${u}/${cid}`]: serverTimestamp() }).catch(() => set(at(`chats/${cid}/members/${u}`), serverTimestamp())), "Only your own friends can be added.");
+  }
 }
 export async function removeFromGroup(cid: string, uid: string): Promise<void> {
   const m = me(), chat = state.chats[cid];
   if (uid === m) {
+    const members = Object.keys(chat?.members ?? {});
+    // The only one in it: leaving takes the whole group with him. Taking just his own name out was refused,
+    // because a group with nobody in it is not a group the rules will hold.
+    if (chat?.kind === "group" && members.length <= 1) {
+      // A group made before the count was kept has none: write it first, or the rules cannot see he is the last one.
+      if (!chat.n) await set(at(`chats/${cid}/n`), 1).catch(() => undefined);
+      dropChat(cid);
+      await ask(() => update(at("/"), { [`chats/${cid}`]: null, [`inbox/${m}/${cid}`]: null, [`chatmine/${m}/${cid}`]: null }), "That didn't work.");
+      return;
+    }
     const heir = Object.entries(chat?.members ?? {}).filter(([u]) => u !== m).sort((a, b) => a[1] - b[1])[0]?.[0];
     if (chat?.owner === m && heir) await set(at(`chats/${cid}/owner`), heir).catch(() => undefined);
     dropChat(cid);
-    await ask(() => update(at("/"), { [`chats/${cid}/members/${m}`]: null, [`inbox/${m}/${cid}`]: null }), "That didn't work.");
-  } else await ask(() => set(at(`chats/${cid}/members/${uid}`), null), "Only whoever made the group can do that.");
+    await ask(() => update(at("/"), { [`chats/${cid}/members/${m}`]: null, [`chats/${cid}/n`]: members.length - 1, [`inbox/${m}/${cid}`]: null }), "That didn't work.");
+  } else await ask(() => update(at("/"), { [`chats/${cid}/members/${uid}`]: null, [`chats/${cid}/n`]: Object.keys(chat?.members ?? {}).length - 1 }), "Only the owner or an admin can do that.");
 }
+/** The owner deletes the whole group. What was said in it stays unreadable to everybody. */
+export async function deleteGroup(cid: string): Promise<void> {
+  const m = me(), chat = state.chats[cid];
+  if (chat?.owner !== m) throw new Error("Only whoever made the group can delete it.");
+  dropChat(cid);
+  await ask(() => update(at("/"), { [`chats/${cid}`]: null, [`inbox/${m}/${cid}`]: null, [`chatmine/${m}/${cid}`]: null }), "That didn't work.");
+}
+/** Handing the group on, or taking an admin on or off. The owner only either way. */
+export const transferGroup = (cid: string, uid: string) => ask(() => set(at(`chats/${cid}/owner`), uid), "That didn't work.");
+export const setGroupAdmin = (cid: string, uid: string, on: boolean) => ask(() => set(at(`chats/${cid}/admins/${uid}`), on ? serverTimestamp() : null), "That didn't work.");
+/** The group's dress: its colour and its icon. Whoever runs the group may change either. */
+export async function setGroupLook(cid: string, look: GroupLook): Promise<void> {
+  const color = look.color && /^#[0-9a-f]{6}$/i.test(look.color) ? look.color.toLowerCase() : null;
+  const icon = look.icon?.slice(0, 16) || null;
+  await ask(() => set(at(`chats/${cid}/look`), color || icon ? { color, icon } : null), "Only whoever runs the group can do that.");
+}
+export { runsGroup };
 export const nameGroup = (cid: string, name: string) => ask(() => set(at(`chats/${cid}/name`), name.trim().slice(0, GROUP_NAME_MAX) || "Group"), "That didn't work.");
 export async function mute(cid: string, on: boolean): Promise<void> { await ask(() => set(at(`chatmine/${me()}/${cid}/mute`), on || null), "That didn't work."); if (on && state.chats[cid]?.kind === "group") moment("mute"); }
 export async function pin(cid: string, m: Message | string): Promise<void> {
@@ -154,7 +185,7 @@ export async function pin(cid: string, m: Message | string): Promise<void> {
   if (typeof m !== "string" && state.chats[cid]?.kind === "group") moment("pin");
 }
 
-export type Draft = { k: "text"; t: string } | { k: "img"; data: string; w: number; h: number; t?: string } | { k: "gif"; gif: string } | { k: "sticker"; sticker: string } | { k: "ping"; t?: string } | { k: "invite"; room: string; t?: string };
+export type Draft = { k: "text"; t: string; /** In Zuno's name, for the admin: shown as the Zuno team. */ off?: boolean } | { k: "img"; data: string; w: number; h: number; t?: string } | { k: "gif"; gif: string } | { k: "sticker"; sticker: string } | { k: "ping"; t?: string } | { k: "invite"; room: string; t?: string };
 /** Sends, and keeps the streak. `before` is what the thread shows, for the trophies that depend on it. */
 export async function send(cid: string, d: Draft, before: readonly Message[], re?: string): Promise<string> {
   const m = me(), chat = state.chats[cid], id = push(at(`messages/${cid}`)).key!, now = Date.now();

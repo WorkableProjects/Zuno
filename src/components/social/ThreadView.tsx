@@ -3,11 +3,14 @@ import { ArrowDown, Check, CheckCheck, CornerUpLeft, Flag, Gamepad2, Hand, Image
 import { getEngine } from "../../games/registry";
 import { playSfx } from "../../lib/sfx";
 import { useRoom } from "../../lib/room";
-import { chatName, editMessage, IN, markSeen, personOf, pin, react, report, searchChat, send, takeBack, typing, useSocial, watchThread, type Draft, type Thread } from "../../lib/social";
-import { gameOfRoom, gifFrom, isGifLink, linkify, MEDIA_MAX, onlyEmoji, ROOM_RE, rowsOf, streakNow, TEXT_MAX, type Message } from "../../lib/socialCore";
+import { chatName, editMessage, IN, markSeen, personOf, pin, react, report, runsGroup, searchChat, send, takeBack, typing, useSocial, watchThread, type Draft, type Thread } from "../../lib/social";
+import { useProfile } from "../../lib/profile";
+import { gifPath, searchGifs } from "../../lib/gifCatalogue";
+import { gameOfRoom, gifFrom, isGifLink, MEDIA_MAX, onlyEmoji, ROOM_RE, rowsOf, streakNow, TEXT_MAX, type Message } from "../../lib/socialCore";
+import { MessageText } from "../ui/RichText";
 import { TileCover } from "../dashboard/GameTile";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
-import { ChatFace, day, doing, Gif, Name, Picture, shrinkToSend, Sticker, STICKERS, stickerName, time } from "./bits";
+import { ChatFace, day, doing, Gif, Name, Picture, shrinkToSend, Sticker, STICKERS, stickerName, time, ZunoFace } from "./bits";
 
 const REACT = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
 const SMILES = ["😀", "😂", "🥲", "😎", "😭", "😡", "🤔", "🤯", "😴", "🤝", "👏", "🙌", "👀", "💀", "🔥", "❤️", "💯", "🎉", "🏆", "🏈", "🎮", "🎲", "🎨", "🃏", "🍕", "☕", "👋", "✌️", "👌", "🙏", "🫡", "🐐"];
@@ -15,12 +18,13 @@ const SMILES = ["😀", "😂", "🥲", "😎", "😭", "😡", "🤔", "🤯", 
 const drafts = new Map<string, string>();
 
 function Words({ t }: { t: string }) {
-  return <>{linkify(t).map((b, i) => ("href" in b ? <a key={i} href={b.href} target="_blank" rel="noopener noreferrer nofollow ugc" title={b.href}>{b.t.length > 60 ? `${b.t.slice(0, 58)}…` : b.t}</a> : <span key={i}>{b.t}</span>))}</>;
+  return <MessageText text={t} />;
 }
 
 /** One chat: what was said, and the place to say something. Used by the page and by the control center, which leaves out what does not fit. */
 export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; small?: boolean; head?: React.ReactNode; onJoin: (room: string) => void }) {
-  const s = useSocial(), chat = s.chats[cid], me = s.me!, room = useRoom();
+  const s = useSocial(), chat = s.chats[cid], me = s.me!, room = useRoom(), profile = useProfile();
+  const adminMe = !!profile?.admin, [asZuno, setAsZuno] = useState(false);
   const [n, setN] = useState(small ? 30 : 60), [th, setTh] = useState<Thread>({ list: [], ready: false, reactions: {}, seen: {}, typing: {}, more: false });
   const [text, setText] = useState(() => drafts.get(cid) ?? ""), [re, setRe] = useState<Message | null>(null), [edit, setEdit] = useState<Message | null>(null), [tray, setTray] = useState<"smile" | "sticker" | "gif" | null>(null);
   const [menu, setMenu] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null), [busy, setBusy] = useState(false), [large, setLarge] = useState<string | null>(null), [flag, setFlag] = useState<Message | null>(null);
@@ -68,8 +72,16 @@ export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; 
     setText("");
     typing(cid, false); wrote.current = 0;
     const gif = isGifLink(t) ? gifFrom(t) : null;
-    if (!(await say(gif ? { k: "gif", gif } : { k: "text", t }))) setText(t);
+    const ok = await say(gif ? { k: "gif", gif } : { k: "text", t, ...(adminMe && asZuno ? { off: true } : {}) });
+    if (!ok) setText(t); else setAsZuno(false);
     field.current?.focus();
+  };
+  const wrap = (pre: string, post: string, fallback: string) => {
+    const el = field.current;
+    if (!el) return;
+    const a = el.selectionStart ?? text.length, b = el.selectionEnd ?? text.length, sel = text.slice(a, b) || fallback;
+    setText(`${text.slice(0, a)}${pre}${sel}${post}${text.slice(b)}`.slice(0, TEXT_MAX));
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + pre.length, a + pre.length + sel.length); });
   };
   const write = (v: string) => {
     setText(v.slice(0, TEXT_MAX));
@@ -112,11 +124,12 @@ export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; 
           return (
             <div key={m.id} data-mid={m.id} className={`so-row${mine ? " is-mine" : ""}${first ? " is-first" : ""}${fresh.current.has(m.id) ? " is-new" : ""}`} data-k={m.k}>
               {newDay && <p className="so-day">{day(m.at)}</p>}
-              {first && !mine && <span className="so-by"><ChatPerson uid={m.by} />{chat.kind === "group" && <b><Name p={p} /></b>}<small>{time(m.at)}</small></span>}
+              {first && !mine && (m.off ? <span className="so-by"><ZunoFace size={26} /><b>Zuno</b><span className="so-official">Official</span><small>{time(m.at)}</small></span> : <span className="so-by"><ChatPerson uid={m.by} />{chat.kind === "group" && <b><Name p={p} /></b>}<small>{time(m.at)}</small></span>)}
               {first && mine && <span className="so-by"><small>{time(m.at)}</small></span>}
               {m.k === "gone" ? <p className="so-gone">{mine ? "You took this back" : `${p.name} took this back`}</p> : (
                 <div className="so-line">
                   <div className={`so-bubble${big ? " is-big" : ""}`}>
+                    {m.off && <span className="so-official" style={{ marginBottom: 6 }}><ZunoFace size={16} /> Zuno team</span>}
                     {m.re && <button type="button" className="so-re" onClick={() => jump(m.re!)}><strong>{to ? (to.by === me ? "You" : personOf(s, to.by).name) : "Earlier"}</strong>{to ? (to.t ?? (to.k === "sticker" ? "A sticker" : to.k === "gif" ? "A GIF" : to.k === "img" ? "A picture" : "A message")) : "Go to it"}</button>}
                     {m.k === "img" && <Picture cid={cid} mid={m.id} w={m.w!} h={m.h!} mine={mine} onOpen={setLarge} />}
                     {m.k === "gif" && <Gif src={m.gif!} />}
@@ -135,6 +148,7 @@ export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; 
                     <button type="button" role="menuitem" onClick={() => act(pin(cid, chat.pins[m.id] ? m.id : m))}>{chat.pins[m.id] ? <PinOff size={15} /> : <Pin size={15} />}{chat.pins[m.id] ? "Unpin" : "Pin"}</button>
                     {mine && m.k === "text" && <button type="button" role="menuitem" onClick={() => { setMenu(null); setEdit(m); setRe(null); setText(m.t ?? ""); field.current?.focus(); }}><Pencil size={15} />Edit</button>}
                     {mine && <button type="button" role="menuitem" onClick={() => act(takeBack(cid, m))}><Undo2 size={15} />Take back</button>}
+                    {!mine && runsGroup(chat, me) && <button type="button" role="menuitem" onClick={() => act(takeBack(cid, m))}><Undo2 size={15} />Take down</button>}
                     {!mine && <button type="button" role="menuitem" onClick={() => { setMenu(null); setFlag(m); }}><Flag size={15} />Report</button>}
                   </span>}
                 </div>
@@ -152,7 +166,21 @@ export function ThreadView({ cid, small = false, head, onJoin }: { cid: string; 
           {(re || edit) && <p className="so-about">{edit ? "Changing your message" : `Answering ${re!.by === me ? "yourself" : personOf(s, re!.by).name}: ${re!.t ?? "…"}`}<button type="button" className="icon-btn" aria-label="Never mind" onClick={() => { if (edit) setText(""); setRe(null); setEdit(null); }}><X size={14} /></button></p>}
           {tray === "smile" && <div className="so-tray" role="group" aria-label="Emoji">{SMILES.map((e) => <button key={e} type="button" aria-label={e} onClick={() => { write(text + e); field.current?.focus(); }}>{e}</button>)}</div>}
           {tray === "sticker" && <div className="so-tray is-stickers" role="group" aria-label="Stickers">{STICKERS.map(([p, m]) => <button key={p + m} type="button" aria-label={stickerName(`${p}:${m}`)} disabled={busy} onClick={() => { setTray(null); void say({ k: "sticker", sticker: `${p}:${m}` }); }}><Sticker id={`${p}:${m}`} size={44} /></button>)}</div>}
-          {tray === "gif" && <div className="so-tray is-gif"><input className="input" value={link} placeholder="Paste a link from Giphy, Tenor or Imgur" aria-label="Link to a GIF" onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} /><button type="button" className="btn btn-secondary" disabled={!gifFrom(link) || busy} onClick={() => { const gif = gifFrom(link); if (gif) void say({ k: "gif", gif }).then((ok) => { if (ok) { setLink(""); setTray(null); } }); }}>Send</button><small>{link && !gifFrom(link) ? "That link is a page, not a GIF. Copy the GIF's own address." : "Or pick a GIF of up to 300 KB with the picture button."}</small></div>}
+          {tray === "gif" && <div className="so-tray is-gif">
+            <input className="input" value={link} placeholder="Search Zuno's GIFs" aria-label="Search GIFs" onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
+            <div className="so-gifgrid" role="group" aria-label="Zuno's GIFs">{searchGifs(link).map((g) => <button key={g.file} type="button" aria-label={g.label} title={g.label} disabled={busy} onClick={() => { setTray(null); void say({ k: "gif", gif: gifPath(g.file) }); }}><img src={`${import.meta.env.BASE_URL}${gifPath(g.file)}`} alt="" loading="lazy" /></button>)}{searchGifs(link).length === 0 && <small>No GIF with those words. Or paste one from Giphy, Tenor or Imgur below.</small>}</div>
+            <small>Or paste a link from Giphy, Tenor or Imgur, or send a picture up to 300 KB with the picture button.</small>
+          </div>}
+          <div className="so-fmt" role="group" aria-label="Format the message">
+            <button type="button" aria-label="Bold" onClick={() => wrap("**", "**", "bold")}><strong>B</strong></button>
+            <button type="button" aria-label="Italic" onClick={() => wrap("*", "*", "italic")}><em>I</em></button>
+            <button type="button" aria-label="Code" onClick={() => wrap("`", "`", "code")}>{"</>"}</button>
+            <button type="button" aria-label="Math" onClick={() => wrap("$", "$", "x^2")}>$x$</button>
+            <button type="button" aria-label="Display math" onClick={() => wrap("$$", "$$", "x^2")}>$$x$$</button>
+            {adminMe && <button type="button" className={asZuno ? "is-on" : ""} aria-pressed={asZuno} aria-label="Send as Zuno" title="Send as Zuno, the official team account" onClick={() => setAsZuno(!asZuno)}><ZunoFace size={18} /></button>}
+            {adminMe && asZuno && <small>Sending as Zuno, not as you</small>}
+            {!adminMe && <small>**bold** *italic* `code` $math$</small>}
+          </div>
           <div className="so-bar">
             <button type="button" className="icon-btn" aria-label="Send a picture" disabled={busy} onClick={() => file.current?.click()}><ImagePlus size={20} /></button>
             <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void sendFile(f); }} />

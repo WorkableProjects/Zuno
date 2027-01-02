@@ -7,7 +7,7 @@ const COVERS = new Set(["jeopardy", "headbands", "liar", "rpg", "blackjack", "dr
 /** A game's logo: its initials standing in front of something from the game. One set, rendered in 3D with the same camera and light. */
 export function TileCover({ gameType }: { gameType: string }) {
   const name = COVERS.has(gameType) ? gameType : "jeopardy";
-  return <img className="tile-img tile-render" src={`${import.meta.env.BASE_URL}covers/${name}.webp`} width={900} height={1024} alt="" draggable={false} decoding="async" />;
+  return <img className="tile-img tile-render" src={`${import.meta.env.BASE_URL}covers/${name}.webp?v=${__APP_VERSION__}`} width={900} height={1024} alt="" draggable={false} decoding="async" />;
 }
 
 function FileCover({ item }: { item: RailItem }) {

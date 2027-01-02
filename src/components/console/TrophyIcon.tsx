@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { Metal } from "../../lib/customTrophies";
+import type { Metal, TierColors } from "../../lib/customTrophies";
 import { SHAPES_OF } from "./metalShapes";
 
 /** [light, body, shade] of each metal. */
@@ -13,9 +13,9 @@ export const METAL: Record<Metal, [string, string, string]> = {
   secret: ["#918488", "#51474a", "#231d1f"],
 };
 
-/** The trophy of a metal, without a picture on it: smooth, with soft light from the top left. `blank` is one flat tone, for the thickness of a turning one. */
-export function MetalTrophy({ tier, blank = false }: { tier: Metal; blank?: boolean }) {
-  const id = useId(), [hi, mid, lo] = METAL[tier], s = SHAPES_OF[tier];
+/** The trophy of a metal, without a picture on it: smooth, with soft light from the top left. `blank` is one flat tone, for the thickness of a turning one. `colors` pours it in its own colours instead of its metal's. */
+export function MetalTrophy({ tier, blank = false, colors }: { tier: Metal; blank?: boolean; colors?: TierColors }) {
+  const id = useId(), [hi, mid, lo] = colors ? [colors.hi, colors.mid, colors.lo] as const : METAL[tier], s = SHAPES_OF[tier];
   const fill = (shade: 0 | 1 | 2) => (blank ? lo : `url(#${id}${shade})`);
   return (
     <>
@@ -34,6 +34,6 @@ export function MetalTrophy({ tier, blank = false }: { tier: Metal; blank?: bool
 }
 
 /** One of the metals, wherever there is a count or a name. */
-export function TrophyIcon({ tier, size = 48 }: { tier: Metal; size?: number }) {
-  return <svg className="trophy" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true"><MetalTrophy tier={tier} /></svg>;
+export function TrophyIcon({ tier, size = 48, colors }: { tier: Metal; size?: number; colors?: TierColors }) {
+  return <svg className="trophy" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true"><MetalTrophy tier={tier} colors={colors} /></svg>;
 }

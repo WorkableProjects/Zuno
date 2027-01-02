@@ -13,11 +13,18 @@ export const METALS: readonly Metal[] = ["bronze", "silver", "gold", "platinum",
 /** When a given trophy pops: at once if they are playing, or the next time they come in. */
 export type TrophyMoment = "now" | "login";
 
+/** A tier of its own: the colours its cup is poured in, light to dark. */
+export interface TierColors { hi: string; mid: string; lo: string }
+
 export interface CustomTrophy {
   id: string;
   label: string;
   description: string;
   tier: Metal;
+  /** The tier's own name, shown instead of the metal's. The metal underneath still decides how the show runs. */
+  tierLabel?: string;
+  /** The cup in its own colours, instead of its metal's. */
+  colors?: TierColors;
   /** One of CUSTOM_EMBLEMS (trophyEmblems.ts). */
   emblem: string;
   /** A picture of its own, drawn or sent, in place of the emblem; and an animation of its own (trophyShow.ts). */
@@ -25,7 +32,16 @@ export interface CustomTrophy {
   when: TrophyMoment;
 }
 /** What a notice needs to know. */
-export type TrophyShown = Pick<CustomTrophy, "id" | "label" | "tier"> & { emblem?: string; art?: string; show?: TrophyShow };
+export type TrophyShown = Pick<CustomTrophy, "id" | "label" | "tier" | "tierLabel" | "colors"> & { emblem?: string; art?: string; show?: TrophyShow };
+
+/** The name a trophy's tier goes by: its own, when the admin gave it one. */
+export const tierNameOf = (t: Pick<TrophyShown, "tier" | "tierLabel">): string => t.tierLabel?.trim() || (t.tier === "secret" ? "Secret" : t.tier === "god" ? "God" : `${t.tier[0]!.toUpperCase()}${t.tier.slice(1)}`);
+const hex = (v: unknown): string | undefined => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
+export function cleanColors(raw: unknown): TierColors | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const c = raw as Record<string, unknown>, hi = hex(c.hi), mid = hex(c.mid), lo = hex(c.lo);
+  return hi && mid && lo ? { hi, mid, lo } : undefined;
+}
 
 export const NAME_MAX = 40, TEXT_MAX = 90;
 export const newCustomId = () => `c-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -37,8 +53,9 @@ export function cleanCustom(raw: unknown): CustomTrophy[] {
     if (!/^c-[a-z0-9]{1,20}$/.test(id) || !v || typeof v !== "object") return [];
     const label = typeof v.label === "string" ? v.label.trim().slice(0, NAME_MAX) : "";
     if (!label || !METALS.includes(v.tier as Metal)) return [];
-    const art = cleanArt(v.art), show = cleanShow(v.show);
-    return [{ id, label, description: typeof v.text === "string" ? v.text.slice(0, TEXT_MAX) : "", tier: v.tier as Metal, emblem: typeof v.emblem === "string" ? v.emblem : "", ...(art && { art }), ...(show && { show }), when: v.when === "login" ? "login" as const : "now" as const }];
+    const art = cleanArt(v.art), show = cleanShow(v.show), colors = cleanColors(v.colors);
+    const tierLabel = typeof v.tierLabel === "string" ? v.tierLabel.trim().slice(0, 24) : "";
+    return [{ id, label, description: typeof v.text === "string" ? v.text.slice(0, TEXT_MAX) : "", tier: v.tier as Metal, ...(tierLabel && { tierLabel }), ...(colors && { colors }), emblem: typeof v.emblem === "string" ? v.emblem : "", ...(art && { art }), ...(show && { show }), when: v.when === "login" ? "login" as const : "now" as const }];
   });
 }
 

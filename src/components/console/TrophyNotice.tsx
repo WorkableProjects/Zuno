@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ACHIEVEMENTS, getProgress, onUnlock, TIER_LABEL } from "../../lib/achievements";
+import { ACHIEVEMENTS, getProgress, onUnlock } from "../../lib/achievements";
+import { loadTrophyPop, subscribeTrophyPop } from "../../app/storage";
 import { yieldMusic } from "../../lib/audio";
 import { watchFollowed } from "../../lib/following";
 import { isLaunching, onCurtain } from "../ui/launchShow";
 import { rarityOf, trophyCase } from "../../lib/trophies";
-import { METALS, onCustom, type TrophyShown } from "../../lib/customTrophies";
+import { METALS, onCustom, tierNameOf, type TrophyShown } from "../../lib/customTrophies";
 import { playTrophy } from "../../lib/sfx";
 import { ZunoMark } from "../brand/Logo";
 import { Emblem, TrophyArt, TrophyCup3D } from "./TrophyArt";
@@ -39,7 +40,7 @@ const unseen = (): TrophyShown[] => {
 };
 const keep = (list: TrophyShown[]) => {
   try {
-    localStorage.setItem(UNSEEN, JSON.stringify(list.map(({ id, label, tier, emblem, art, show }) => ({ id, label, tier, emblem, art, show }))));
+    localStorage.setItem(UNSEEN, JSON.stringify(list.map(({ id, label, tier, tierLabel, colors, emblem, art, show }) => ({ id, label, tier, tierLabel, colors, emblem, art, show }))));
   } catch {
     /* optional */
   }
@@ -54,30 +55,38 @@ const keep = (list: TrophyShown[]) => {
 export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody is through the profile screen yet. */ hold?: boolean }) {
   const [queue, setQueue] = useState<Array<{ key: number; def: TrophyShown }>>([]);
   const n = useRef(0);
+  // The player's choice (Settings): full shows, short plates, or none at all. They are earned either way.
+  const popPref = useSyncExternalStore(subscribeTrophyPop, loadTrophyPop, () => "full" as const);
+  const popRef = useRef(popPref);
+  popRef.current = popPref;
+  useEffect(() => { if (popPref === "off") { setQueue([]); keep([]); } }, [popPref]);
   useEffect(() => {
     const add = (def: TrophyShown) => setQueue((q) => [...q, { key: ++n.current, def }]);
     setQueue([]);
-    unseen().forEach(add);
-    const pop = (def: TrophyShown) => { keep([...unseen(), def]); add(def); };
+    if (popRef.current !== "off") unseen().forEach(add); else keep([]);
+    const pop = (def: TrophyShown) => { if (popRef.current === "off") return; keep([...unseen(), def]); add(def); };
     const offs = [onUnlock(pop), onCustom(pop), onReplay(add), watchFollowed((_, half) => playTrophy(half ? "half" : "tick"))];
     return () => offs.forEach((off) => off());
   }, []);
+  const skipOne = () => setQueue((q) => { const [first, ...rest] = q; if (first) keep(unseen().filter((x) => x.id !== first.def.id)); return rest; });
+  const skipAll = () => { setQueue([]); keep([]); };
   // With more behind it, a plate is quicker. Settled when it comes in, so that it never changes its pace on the way.
   const pace = useRef({ key: 0, quick: false });
   // A new one does not drop in over a game that is opening. One already up stays where it is.
   const curtain = useSyncExternalStore(onCurtain, isLaunching, () => false);
-  const now = hold || (curtain && pace.current.key !== queue[0]?.key) ? undefined : queue[0];
+  const now = hold || popPref === "off" || (curtain && pace.current.key !== queue[0]?.key) ? undefined : queue[0];
+  const short = popPref === "short";
   if (now && pace.current.key !== now.key) pace.current = { key: now.key, quick: queue.length > 1 };
   const quick = pace.current.quick;
   const row = useRef({ at: -1e9, n: 0 }), level = useRef(trophyCase(getProgress()).level);
   useEffect(() => {
     if (!now) return;
-    const top = grand(now.def);
+    const top = grand(now.def) && !short;
     // Several in a row climb one note each. The hardest ring on.
     const at = performance.now();
     row.current = at - row.current.at < 9000 ? { at, n: row.current.n + 1 } : { at, n: 0 };
     const known = ACHIEVEMENTS.find((a) => a.id === now.def.id);
-    const show = isReducedMotion() ? undefined : now.def.show;
+    const show = short || isReducedMotion() ? undefined : now.def.show;
     yieldMusic(show ? show.len * 1000 : top ? (now.def.tier === "god" ? 9000 : 5000) : 1800);
     // A trophy with a show of its own has its sound where the show wants it.
     const ring = !show ? 0 : show.sound === "none" ? 0 : window.setTimeout(() => playTrophy(show.sound as Exclude<typeof show.sound, "none">), show.at * 1000);
@@ -92,7 +101,7 @@ export function TrophyNotice({ hold = false }: { /** Keep them waiting: nobody i
   }, [now?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="tn-place" role="status" aria-live="polite">
-      {now && <Notice key={now.key} def={now.def} quick={quick} />}
+      {now && <Notice key={now.key} def={now.def} quick={quick} short={short} waiting={queue.length - 1} onSkip={skipOne} onSkipAll={skipAll} />}
     </div>
   );
 }
@@ -105,8 +114,8 @@ const fan = (i: number, n: number, near: number, step: number) => {
   return { "--x": `${Math.round(Math.cos(a) * d)}px`, "--y": `${Math.round(Math.sin(a) * d)}px`, "--d": `${(i % 4) * 35}ms`, "--r": `${(i * 67) % 360}deg` } as React.CSSProperties;
 };
 
-function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
-  const top = grand(def);
+function Notice({ def, quick, short = false, waiting = 0, onSkip, onSkipAll }: { def: TrophyShown; quick: boolean; short?: boolean; waiting?: number; onSkip?: () => void; onSkipAll?: () => void }) {
+  const top = grand(def) && !short;
   const plate = useRef<HTMLDivElement>(null), hero = useRef<HTMLDivElement>(null);
   // Where the platinum's cup flies to: the middle of the picture on the plate, measured where the plate will rest.
   useLayoutEffect(() => {
@@ -123,7 +132,7 @@ function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
   const fly = <span className="tn-fly"><span className="tn-hero-cup"><TrophyCup3D def={def} layers={13} /></span></span>;
   return (
     <>
-      {def.show && (
+      {def.show && !short && (
         <div ref={hero} className="tn-hero is-made" aria-hidden="true" style={{ "--go": `${def.show.len - 0.35}s` } as React.CSSProperties}>
           <MadeShow show={def.show} emblem={<Emblem def={def} strokeWidth={2.2} />} cup={fly} />
         </div>
@@ -141,13 +150,14 @@ function Notice({ def, quick }: { def: TrophyShown; quick: boolean }) {
           {!secret && !god && <strong className="tn-word">{[..."PLATINUM"].map((c, i) => <b key={i} style={{ "--i": i } as React.CSSProperties}>{c}</b>)}</strong>}
         </div>
       )}
-      <div ref={plate} className="tn" data-tier={def.tier} data-quick={quick && !def.show ? "" : undefined} style={def.show && ({ "--wait": `${def.show.len - 0.1}s`, "--all": "6s" } as React.CSSProperties)}>
+      <div ref={plate} className="tn" data-tier={def.tier} data-quick={quick && !def.show ? "" : undefined} style={def.show && !short ? ({ "--wait": `${def.show.len - 0.1}s`, "--all": "6s" } as React.CSSProperties) : undefined}>
         <div className="tn-box">
           <TrophyArt def={def} solid />
           <span className="tn-text">
-            <strong><TrophyIcon tier={def.tier} size={30} /> <span className="sr-only">{def.tier === "secret" ? "Secret" : TIER_LABEL[def.tier]} trophy: </span>{def.label}</strong>
+            <strong><TrophyIcon tier={def.tier} size={30} colors={def.colors} /> <span className="sr-only">{tierNameOf(def)} trophy: </span>{def.label}</strong>
             <small>Trophy earned!</small>
           </span>
+          {onSkip && <span className="tn-skips"><button type="button" className="tn-skip" onClick={onSkip} aria-label="Skip this trophy notice">Skip</button>{waiting > 0 && onSkipAll && <button type="button" className="tn-skip" onClick={onSkipAll} aria-label={`Skip all ${waiting} waiting trophy notices`}>Skip all {waiting}</button>}</span>}
           <span className="tn-seal" aria-hidden="true">
             <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" pathLength="1" /></svg>
             <span><ZunoMark size={26} /></span>

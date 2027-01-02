@@ -21,7 +21,7 @@ const KEEP = 4;
 const bakedAll = baked as unknown as Record<string, Baked>;
 /** The scene without its theme: "jeopardy-light" is drawn like "jeopardy". */
 export const sceneOf = (name: string) => SCENES[name.replace(/-light$/, "")];
-export const fileOf = (root: string, name: string, part: "base" | "sheet" | "still") => `${root}scenes/${name}.${part}.webp`;
+export const fileOf = (root: string, name: string, part: "base" | "sheet" | "still") => `${root}scenes/${name}.${part}.webp?v=${__APP_VERSION__}`;
 
 export function startStage(frame: (f: (t: number) => void) => number, tell: (m: ToPage) => void) {
   const store = new Map<string, Promise<Loaded>>();

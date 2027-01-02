@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { ArrowDown, ArrowUp, Copy, Pause, Play, Plus, Redo2, Search, Trash2, Undo2, Upload, Wand2 } from "lucide-react";
 import { giveCustom, type AdminUser } from "../../lib/admin";
 import { GOD, TIER_LABEL } from "../../lib/achievements";
-import { METALS, NAME_MAX, newCustomId, previewTrophy, TEXT_MAX, type CustomTrophy, type Metal, type TrophyMoment } from "../../lib/customTrophies";
+import { METALS, NAME_MAX, newCustomId, previewTrophy, TEXT_MAX, tierNameOf, type CustomTrophy, type Metal, type TierColors, type TrophyMoment } from "../../lib/customTrophies";
 import { ART_MAX, cleanShow, CUP_MOVES, isDrawing, LAYERS, MAX_LAYERS, MAX_LEN, MIN_LEN, newLayer, PRESETS, SOUNDS, surprise, WORD_MAX, WORD_MOVES, type LayerKind, type ShowLayer, type ShowSound, type TrophyShow } from "../../lib/trophyShow";
 import { playTrophy } from "../../lib/sfx";
 import { UserAvatar } from "../avatar/AvatarView";
@@ -173,6 +173,7 @@ function Film({ show, set, def }: { show: TrophyShow; set: (s: TrophyShow, more?
 /** Where the admin makes a trophy: what it says, its picture, its animation, and everybody who gets it. */
 export function TrophyStudio({ users, busy, act }: { users: readonly AdminUser[]; busy: boolean; act: (key: string, run: () => Promise<void>) => Promise<void> }) {
   const [id, setId] = useState<string | null>(null), [label, setLabel] = useState(""), [text, setText] = useState(""), [tier, setTier] = useState<Metal>("secret"), [when, setWhen] = useState<TrophyMoment>("now");
+  const [tierLabel, setTierLabel] = useState(""), [colors, setColors] = useState<TierColors | null>(null);
   const [pic, setPic] = useState<Pic>({ how: "pick", emblem: "star", line: "", sent: "" }), [show, setShow] = useState<TrophyShow | null>(PRESETS.opening.show);
   const [to, setTo] = useState<ReadonlySet<string>>(new Set()), [find, setFind] = useState(""), [note, setNote] = useState("");
   const past = useRef<TrophyShow[]>([]), future = useRef<TrophyShow[]>([]);
@@ -180,27 +181,27 @@ export function TrophyStudio({ users, busy, act }: { users: readonly AdminUser[]
   const set = (s: TrophyShow, more = false) => { if (show && !more) { past.current = [...past.current.slice(-60), show]; } future.current = []; setShow(s); };
   const back = (from: typeof past, into: typeof past) => { const s = from.current.pop(); if (!s) return; if (show) into.current.push(show); setShow(s); };
   const art = pic.how === "draw" ? pic.line : pic.how === "send" ? pic.sent : "";
-  const def = { id: "preview", label: label.trim() || "Your trophy", tier, emblem: pic.emblem, ...(art && { art }), ...(show && { show: cleanShow(show) ?? undefined }) };
+  const def = { id: "preview", label: label.trim() || "Your trophy", tier, ...(tierLabel.trim() && { tierLabel: tierLabel.trim().slice(0, 24) }), ...(colors && { colors }), emblem: pic.emblem, ...(art && { art }), ...(show && { show: cleanShow(show) ?? undefined }) };
   /** Every made trophy there is, once, with how many have it. */
   const made = useMemo(() => { const all = new Map<string, { t: CustomTrophy; uids: string[] }>(); for (const u of users) for (const t of u.custom) { const x = all.get(t.id) ?? { t, uids: [] }; x.uids.push(u.uid); all.set(t.id, x); } return [...all.values()].reverse(); }, [users]);
   const shown = users.filter((u) => !find.trim() || `${u.username} ${u.email}`.toLowerCase().includes(find.trim().toLowerCase()));
   const load = (t: CustomTrophy, uids: string[], again: boolean) => {
-    setId(again ? t.id : null); setLabel(t.label); setText(t.description); setTier(t.tier); setWhen(t.when); setTo(new Set(again ? uids : [])); setShow(t.show ?? null); past.current = []; future.current = []; setNote("");
+    setId(again ? t.id : null); setLabel(t.label); setText(t.description); setTier(t.tier); setWhen(t.when); setTierLabel(t.tierLabel ?? ""); setColors(t.colors ?? null); setTo(new Set(again ? uids : [])); setShow(t.show ?? null); past.current = []; future.current = []; setNote("");
     setPic({ how: !t.art ? "pick" : isDrawing(t.art) ? "draw" : "send", emblem: t.emblem || "star", line: t.art && isDrawing(t.art) ? t.art : "", sent: t.art && !isDrawing(t.art) ? t.art : "" });
   };
   const flip = (uid: string) => setTo((s) => { const n = new Set(s); if (!n.delete(uid)) n.add(uid); return n; });
   const give = () => void act("studio", async () => {
     const key = id ?? newCustomId();
-    await giveCustom([...to], { label: label.trim(), description: text.trim(), tier, emblem: pic.emblem, when, ...(art && { art }), ...(def.show && { show: def.show }) }, key);
+    await giveCustom([...to], { label: label.trim(), description: text.trim(), tier, ...(tierLabel.trim() && { tierLabel: tierLabel.trim().slice(0, 24) }), ...(colors && { colors }), emblem: pic.emblem, when, ...(art && { art }), ...(def.show && { show: def.show }) }, key);
     setId(key); setNote(`${id ? "Saved for" : "Given to"} ${to.size === 1 ? "1 player" : `${to.size} players`}.`);
   });
   const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h3 className="pf-sub">{title}</h3>{children}</section>;
   return (
     <section className="st-card ts" aria-labelledby="ts-h">
-      <header><h2 id="ts-h" className="st-card-title">Trophy studio</h2>{id && <button type="button" className="btn btn-quiet" onClick={() => { setId(null); setLabel(""); setText(""); setTo(new Set()); setNote(""); }}><Plus size={16} /> Start a new one</button>}</header>
+      <header><h2 id="ts-h" className="st-card-title">Trophy studio</h2>{id && <button type="button" className="btn btn-quiet" onClick={() => { setId(null); setLabel(""); setText(""); setTierLabel(""); setColors(null); setTo(new Set()); setNote(""); }}><Plus size={16} /> Start a new one</button>}</header>
       {made.length > 0 && Part({ title: "Made before", children: (
         <div className="ts-made">{made.map(({ t, uids }) => (
-          <div key={t.id} className={id === t.id ? "is-on" : ""}><TrophyArt def={t} /><span><strong>{t.label}</strong><small>{metalName(t.tier)}, {uids.length === 1 ? "1 player" : `${uids.length} players`}</small></span>
+          <div key={t.id} className={id === t.id ? "is-on" : ""}><TrophyArt def={t} /><span><strong>{t.label}</strong><small>{tierNameOf(t)}, {uids.length === 1 ? "1 player" : `${uids.length} players`}</small></span>
             <button type="button" className="btn btn-secondary" onClick={() => load(t, uids, true)}>Edit or give</button><button type="button" className="icon-btn" aria-label={`Start a new trophy from ${t.label}`} onClick={() => load(t, uids, false)}><Copy size={16} /></button></div>
         ))}</div>
       ) })}
@@ -214,6 +215,17 @@ export function TrophyStudio({ users, busy, act }: { users: readonly AdminUser[]
             </div>
           </div>
           <div className="ad-metals" role="group" aria-label="Kind">{METALS.map((m) => <button key={m} type="button" className={`segment${tier === m ? " is-on" : ""}`} aria-pressed={tier === m} onClick={() => setTier(m)}>{metalName(m)}</button>)}</div>
+          <input className="input" value={tierLabel} maxLength={24} placeholder={`Its own tier name (optional, instead of ${metalName(tier).toLowerCase()})`} aria-label="Its own tier name" onChange={(e) => setTierLabel(e.target.value)} />
+          <div className="segmented ts-how" role="group" aria-label="Cup colours">
+            <button type="button" className={`segment${!colors ? " is-on" : ""}`} aria-pressed={!colors} onClick={() => setColors(null)}>Usual colours</button>
+            <button type="button" className={`segment${colors ? " is-on" : ""}`} aria-pressed={!!colors} onClick={() => setColors((c) => c ?? { hi: "#ffe9a8", mid: "#f7b731", lo: "#8f5f14" })}>Its own colours</button>
+          </div>
+          {colors && <div className="ts-whole">
+            <Color label="Bright edge" value={colors.hi} onChange={(hi) => setColors({ ...colors, hi })} />
+            <Color label="Middle" value={colors.mid} onChange={(mid) => setColors({ ...colors, mid })} />
+            <Color label="Deep edge" value={colors.lo} onChange={(lo) => setColors({ ...colors, lo })} />
+          </div>}
+          <p className="field-hint">A tier of its own: the name replaces {metalName(tier).toLowerCase()} wherever the trophy is named, and its colours pour the cup. The show still pops like a {metalName(tier).toLowerCase()} one.</p>
         </div>
       ) })}
       {Part({ title: "Its picture", children: (

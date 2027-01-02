@@ -6,6 +6,7 @@ import { database, firebaseApp, lobbiesAvailable } from "../games/headbands/lobb
 import { adoptProgress, cleanProgress, getProgress, receiveTrophies, setProgressSink, track, unlockedIds, type ProgressMap } from "./achievements";
 import { receiveCustom } from "./customTrophies";
 import { cleanCosmeticId, findCosmetic, isAdminEmail, kindInfo, KINDS, readWorn, wornSpec, type CosmeticKind, type Inventory, type Worn } from "./cosmetics";
+import { banActive, cleanBan, type Ban } from "./socialCore";
 
 /**
  * Zuno profiles: an email/password account holding a username and a picture.
@@ -25,7 +26,10 @@ export interface Profile {
   /** The verified admin account. The database rules make the real check. */
   admin: boolean;
   inventory: Inventory;
+  /** Stood down by the admin, when they are. Live: a ban lands without a refresh. */
+  ban: Ban | null;
 }
+export { banActive };
 
 /** What anyone signed in may see of another player (profiles/{uid}, public children only). */
 export interface PublicProfile {
@@ -101,6 +105,8 @@ const stopLive = () => {
   live = [];
 };
 
+let liveBan: Ban | null = null;
+
 /** Builds the Profile from the stored node, the auth user and the grants. */
 function build(user: User, v: Record<string, unknown>, grants: Record<string, unknown>): Profile {
   const admin = isAdminEmail(user.email, user.emailVerified);
@@ -116,6 +122,7 @@ function build(user: User, v: Record<string, unknown>, grants: Record<string, un
     createdAt: typeof v.createdAt === "number" ? v.createdAt : user.metadata.creationTime ? Date.parse(user.metadata.creationTime) : null,
     worn,
     admin,
+    ban: liveBan,
     inventory: {
       granted: Object.fromEntries(KINDS.map((k) => [k.kind, keys(grants[k.folder])])),
       achievements: unlockedIds(mergeForInventory(progress)),
@@ -125,8 +132,23 @@ function build(user: User, v: Record<string, unknown>, grants: Record<string, un
 }
 const mergeForInventory = (remote: ProgressMap): ProgressMap => ({ ...remote, ...Object.fromEntries(Object.entries(getProgress()).filter(([, p]) => p.at)) });
 
+const hydrating = new Set<string>();
 async function hydrate(user: User | null) {
+  // Signing in asks twice at once (the auth listener, and the sign-in itself). One run per account: two at once could each claim a
+  // name and write the profile over each other, which is how a player ends up with a duplicate of themselves.
+  if (user) {
+    if (hydrating.has(user.uid)) return;
+    hydrating.add(user.uid);
+  }
+  try {
+    await hydrateInner(user);
+  } finally {
+    if (user) hydrating.delete(user.uid);
+  }
+}
+async function hydrateInner(user: User | null) {
   stopLive();
+  liveBan = null;
   if (!user) {
     // Signed out: cosmetics belong to the account, so the local avatar used in rooms drops them.
     if (current) {
@@ -183,6 +205,7 @@ async function hydrate(user: User | null) {
         refresh();
         hearShelves(node);
       }, () => undefined),
+      onValue(ref(db, `bans/${user.uid}`), (s) => { liveBan = cleanBan(s.val()); refresh(); }, () => undefined),
       onValue(ref(db, `grants/${user.uid}`), (s) => {
         grants = (s.val() ?? {}) as Record<string, unknown>;
         refresh();
@@ -222,6 +245,7 @@ function friendly(e: unknown): Error {
     "auth/user-not-found": "No profile with that email.",
     "auth/too-many-requests": "Too many tries. Wait a minute and try again.",
     "auth/network-request-failed": "No connection. Check your internet.",
+    "auth/account-exists-with-different-credential": "That email already has a Zuno profile. Sign in with its password instead of Google, so you do not end up with two accounts.",
     "auth/operation-not-allowed": "Email sign-in isn't turned on for this site yet.",
   };
   return new Error(map[code] ?? (e instanceof Error ? e.message : "Something went wrong."));
