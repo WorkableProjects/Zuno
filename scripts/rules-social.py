@@ -38,7 +38,7 @@ r["friends"] = {"$uid": {".read": ME, "$other": {
     ".read": "auth != null && auth.uid === $other",
     # Whoever accepts writes both halves, and only while the request is there. Either one can end it.
     ".write": f"auth != null && ((!newData.exists() && (auth.uid === $uid || auth.uid === $other)) || (!data.exists() && newData.exists() && !{DOWN}"
-              f" && ((auth.uid === $uid && {has(q('requests'), '$uid', '$other')}) || (auth.uid === $other && {has(q('requests'), '$other', '$uid')})) && !{blocked('$uid', '$other')})))",
+              f" && ((auth.uid === $uid && {has(q('requests'), '$uid', '$other')}) || (auth.uid === $other && {has(q('requests'), '$other', '$uid')})) && !{blocked('$uid', '$other')}))", 
     ".validate": NOW}}}
 r["blocks"] = {"$uid": {".read": ME, ".write": ME, "$other": {".validate": "newData.val() === true && $other !== $uid"}}}
 r["privacy"] = {"$uid": {".read": "auth != null", ".write": ME,
@@ -80,7 +80,7 @@ RUNS = f"({CHAT}.child('owner').val() === auth.uid || {CHAT}.child('admins').chi
 r["messages"] = {"$cid": {".read": MEMBER, ".indexOn": ["at"], "$mid": {
     # New, or your own changed: edited words, or taken back. Whoever runs a group may also take a message down,
     # keeping who wrote it. Nobody can write as somebody else, in Zuno's name only the admin may.
-    ".write": f"{POST} && newData.exists() && (!data.exists() ? (newData.child('by').val() === auth.uid && newData.child('at').val() === now) : ({SAME} && data.child('k').val() !== 'gone' && ((newData.child('by').val() === auth.uid && (newData.child('k').val() === 'gone' || (data.child('k').val() === 'text' && newData.child('k').val() === 'text'))) || (newData.child('k').val() === 'gone' && newData.child('by').val() === data.child('by').val() && data.child('by').val() !== auth.uid && {GROUP} && {RUNS})))))",
+    ".write": f"{POST} && newData.exists() && (!data.exists() ? (newData.child('by').val() === auth.uid && newData.child('at').val() === now) : ({SAME} && data.child('k').val() !== 'gone' && ((newData.child('by').val() === auth.uid && (newData.child('k').val() === 'gone' || (data.child('k').val() === 'text' && newData.child('k').val() === 'text'))) || (newData.child('k').val() === 'gone' && newData.child('by').val() === data.child('by').val() && data.child('by').val() !== auth.uid && {GROUP} && {RUNS}))))",
     ".validate": "$mid.length <= 40 && newData.hasChildren(['by', 'at', 'k'])",
     "by": {".validate": "newData.isString()"}, "at": NUM,
     "k": {".validate": "newData.isString() && newData.val().matches(/^(text|img|gif|sticker|ping|invite|sys|gone)$/)"},
