@@ -1,9 +1,8 @@
-import { get, ref, serverTimestamp, set, update } from "firebase/database";
+import { get, ref, set, update } from "firebase/database";
 import { database } from "../games/headbands/lobby";
 import { parseAvatar, type AvatarSpec } from "../components/avatar/avatarData";
 import { ACHIEVEMENTS, cleanProgress } from "./achievements";
-import { cleanColors, cleanCustom, newCustomId, type CustomTrophy, type TrophyMoment } from "./customTrophies";
-import { banActive, cleanBan, type Ban } from "./socialCore";
+import { cleanCustom, newCustomId, type CustomTrophy, type TrophyMoment } from "./customTrophies";
 import { packShow } from "./trophyShow";
 import { findCosmetic, kindInfo, KINDS, readWorn, type CosmeticKind, type Worn } from "./cosmetics";
 
@@ -27,10 +26,7 @@ export interface AdminUser {
   waiting: Record<string, TrophyMoment>;
   /** Trophies made for them. */
   custom: CustomTrophy[];
-  /** Stood down by the admin, when they are. */
-  ban: Ban | null;
 }
-export { banActive };
 
 const trueKeys = (v: unknown) => (v && typeof v === "object" ? Object.keys(v).filter((k) => (v as Record<string, unknown>)[k] === true) : []);
 
@@ -52,11 +48,9 @@ const guard = async <T>(run: () => Promise<T>): Promise<T> => {
 export async function listUsers(): Promise<AdminUser[]> {
   return guard(async () => {
     const db = database();
-    const [profiles, grants, bans] = await Promise.all([get(ref(db, "profiles")), get(ref(db, "grants")), get(ref(db, "bans"))]);
+    const [profiles, grants] = await Promise.all([get(ref(db, "profiles")), get(ref(db, "grants"))]);
     const p = (profiles.val() ?? {}) as Record<string, Record<string, unknown>>;
     const g = (grants.val() ?? {}) as Record<string, Record<string, unknown>>;
-    const b = (bans.val() ?? {}) as Record<string, unknown>;
-    // One row per account, even if the same account somehow turns up twice in the raw node.
     return Object.entries(p)
       .map(([uid, v]) => {
         const trophies = Object.entries(cleanProgress(v.achievements)).filter(([, x]) => x.at).map(([id]) => id);
@@ -71,7 +65,6 @@ export async function listUsers(): Promise<AdminUser[]> {
         granted: Object.fromEntries(KINDS.map((k) => [k.kind, trueKeys(g[uid]?.[k.folder])])),
         trophies,
         custom: cleanCustom(g[uid]?.custom),
-        ban: cleanBan(b[uid]),
         waiting: Object.fromEntries(Object.entries(given).filter(([id]) => !trophies.includes(id))),
       };
       })
@@ -108,8 +101,7 @@ export async function giveTrophy(uid: string, id: string, when: TrophyMoment | n
 /** Gives a made trophy to any number of players in one go: all of them get it, or none does. With the id of one that exists it is changed for them. */
 export async function giveCustom(uids: readonly string[], t: Omit<CustomTrophy, "id">, id = newCustomId()): Promise<string> {
   if (!uids.length) throw new Error("Pick somebody first.");
-  const colors = cleanColors(t.colors);
-  const node = { label: t.label, text: t.description, tier: t.tier, ...(t.tierLabel?.trim() && { tierLabel: t.tierLabel.trim().slice(0, 24) }), ...(colors && { colors }), emblem: t.emblem, when: t.when, ...(t.art && { art: t.art }), ...(t.show && { show: packShow(t.show) }) };
+  const node = { label: t.label, text: t.description, tier: t.tier, emblem: t.emblem, when: t.when, ...(t.art && { art: t.art }), ...(t.show && { show: packShow(t.show) }) };
   await told(() => update(ref(database()), Object.fromEntries(uids.map((uid) => [`grants/${uid}/custom/${id}`, node]))));
   return id;
 }
@@ -131,12 +123,6 @@ async function told(run: () => Promise<void>): Promise<void> {
 export async function forceUnequip(uid: string, kind: CosmeticKind): Promise<void> {
   await guard(() => set(ref(database(), `profiles/${uid}/${field(kind)}`), null));
 }
-
-/** Stands an account down: suspended until a time, or banned until the admin lifts it. The rules stop them writing either way. */
-export async function setBan(uid: string, ban: Omit<Ban, "at" | "by"> | null, by: string): Promise<void> {
-  await write(`bans/${uid}`, ban ? { ...ban, ...(ban.reason && { reason: ban.reason.slice(0, 200) }), at: serverTimestamp(), by } : null);
-}
-export const liftBan = (uid: string) => setBan(uid, null, "");
 
 /** What players told on (scripts/rules-social.py). Newest first. */
 export interface Report { id: string; by: string; who: string; at: number; why: string; text: string }

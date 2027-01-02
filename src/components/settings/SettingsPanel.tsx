@@ -1,9 +1,8 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { CircleOff, Clapperboard, Leaf, LogOut, Monitor, Moon, ScrollText, SkipForward, Smartphone, Star, Sun, Sunset, Trophy, Volume2, VolumeX, Waves, Zap } from "lucide-react";
-import { ReleaseNotesDialog } from "./ReleaseNotes";
+import { CircleOff, Clapperboard, Leaf, LogOut, Monitor, Moon, SkipForward, Smartphone, Star, Sun, Sunset, Trophy, Volume2, VolumeX, Waves, Zap } from "lucide-react";
 import { loadBoot, saveBoot } from "../intro/boot/plan";
 import { THEMES } from "../../app/themes";
-import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, loadTrophyPop, saveA11y, saveMotion, saveSfxOn, saveTrophyPop, type A11y, type Device, type Motion, type Theme, type TrophyPop } from "../../app/storage";
+import { applyA11y, applyMotion, loadA11y, loadMotion, loadSfxOn, saveA11y, saveMotion, saveSfxOn, type A11y, type Device, type Motion, type Theme } from "../../app/storage";
 import { getVolume, isMenuMusicOn, isMuted, menuSongNow, nextMenuSong, setMenuMusicOn, setMuted, setVolume, subscribeMuted } from "../../lib/audio";
 import { getTrophyVolume, playTrophy, setSfxEnabled, setTrophyVolume } from "../../lib/sfx";
 import { logOut, useProfile } from "../../lib/profile";
@@ -76,10 +75,9 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
   const [motion, setMotion] = useState<Motion>(loadMotion);
   const [boot, setBoot] = useState(loadBoot);
   const [trophyVol, setTrophyVol] = useState(getTrophyVolume);
-  const [trophyPop, setTrophyPop] = useState<TrophyPop>(loadTrophyPop);
   const profile = useProfile();
   const [a11y, setA11y] = useState<A11y>(loadA11y);
-  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null), [notes, setNotes] = useState(false);
+  const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
   useEffect(() => {
     const on = (e: Event) => {
       e.preventDefault();
@@ -152,15 +150,6 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
               <span className="settings-range-value">{trophyVol ? `${Math.round(trophyVol * 100)}%` : "Off"}</span>
             </label>
             <Segmented label="Startup" value={boot} options={BOOT_OPTIONS} onChange={(v) => { setBoot(v); saveBoot(v); }} row="32" />
-            <div className="st-field">
-              <span className="field-label">Trophy pop-ups</span>
-              <div className="segmented" role="radiogroup" aria-label="Trophy pop-ups" data-nav-row="34">
-                {([["full", "Full show"], ["short", "Plate only"], ["off", "Off"]] as const).map(([v, text]) => (
-                  <button key={v} type="button" role="radio" aria-checked={trophyPop === v} className={`segment${trophyPop === v ? " is-on" : ""}`} onClick={() => { setTrophyPop(v); saveTrophyPop(v); if (v === "full") playTrophy("gold"); }}>{text}</button>
-                ))}
-              </div>
-              <p className="field-hint">Off still earns them. A pop-up can also be skipped, or all of them at once.</p>
-            </div>
             <p className="field-hint">Full plays once a day, and a short one after that.</p>
             {song && (
               <div className="st-song">
@@ -246,9 +235,6 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
                 Show the tour again
               </button>
             )}
-            <button type="button" className="btn btn-quiet st-action" onClick={() => setNotes(true)}>
-              <ScrollText size={16} /> Release notes
-            </button>
             {installEvent && (
               <button
                 type="button"
@@ -275,7 +261,6 @@ export function SettingsPage({ theme, onTheme, device, onDevice, onTour }: Props
           )}
         </footer>
       </div>
-      {notes && <ReleaseNotesDialog onClose={() => setNotes(false)} />}
     </main>
   );
 }

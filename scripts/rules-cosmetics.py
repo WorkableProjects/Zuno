@@ -84,14 +84,6 @@ r["grants"] = {
                 "label": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"},
                 "text": {".validate": "newData.isString() && newData.val().length <= 90"},
                 "tier": {".validate": "newData.isString() && newData.val().matches(/^(bronze|silver|gold|platinum|secret)$/)"},
-                # A tier of its own: its name, and the colours its cup is poured in.
-                "tierLabel": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"},
-                "colors": {
-                    "hi": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
-                    "mid": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
-                    "lo": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
-                    "$other": {".validate": False},
-                },
                 "emblem": {".validate": "newData.isString() && newData.val().matches(/^[a-z-]{1,20}$/)"},
                 # A picture of its own (a drawn line, or a small picture) and an animation of its own (src/lib/trophyShow.ts).
                 "art": {".validate": "newData.isString() && newData.val().length <= 20000 && (newData.val().beginsWith('M') || newData.val().beginsWith('data:image/'))"},

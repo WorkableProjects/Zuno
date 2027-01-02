@@ -194,17 +194,3 @@
 #st-a11y .segment { min-height: 44px; min-width: 44px; }
 #st-a11y .st-field + .st-field, #st-a11y .st-list { margin-top: var(--sp-3); }
 .st-song { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-2); }
-
-/* Release notes preview: the files in docs/release-notes, newest first. */
-.zrn-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.zrn-set { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--hairline); }
-.zrn-set:first-of-type { margin-top: 18px; border-top: 0; padding-top: 0; }
-.zrn-version { font: 600 17px/24px var(--font-ui); }
-.zrn-body { margin-top: 6px; color: var(--text-2); font-size: 15px; line-height: 1.55; }
-.zrn-body .zrn-h2 { margin: 18px 0 6px; font: 600 13px/18px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
-.zrn-body .zrn-h3 { margin: 14px 0 4px; font: 600 15px/20px var(--font-ui); color: var(--text); }
-.zrn-p { margin: 8px 0; overflow-wrap: anywhere; }
-.zrn-list { margin: 6px 0 10px 20px; list-style: disc; }
-.zrn-list li { margin: 5px 0; overflow-wrap: anywhere; }
-.zrn-list.is-nested { margin: 4px 0 4px 16px; list-style: circle; }
-.zrn-body strong { color: var(--text); }

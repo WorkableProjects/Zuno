@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Ban, BellOff, Bell, Check, ChevronLeft, Crown, Flag, LogOut, MessageCircle, Search, Settings2, Trash2, UserPlus, UserRound, UsersRound, X } from "lucide-react";
+import { Ban, BellOff, Bell, Check, ChevronLeft, Flag, LogOut, MessageCircle, Search, Settings2, UserPlus, UserRound, UsersRound, X } from "lucide-react";
 import { playSfx } from "../../lib/sfx";
 import { useProfile } from "../../lib/profile";
-import { acceptFriend, addToGroup, block, chatList, chatName, deleteGroup, dropRequest, findPerson, friendList, makeGroup, mute, nameGroup, openDm, personOf, removeFromGroup, report, requestFriend, runsGroup, setGroupAdmin, setGroupLook, setPrivacy, setSay, socialAvailable, transferGroup, unfriend, unreadIn, useSocial, type SocialState } from "../../lib/social";
+import { acceptFriend, addToGroup, block, chatList, chatName, dropRequest, findPerson, friendList, makeGroup, mute, nameGroup, openDm, personOf, removeFromGroup, report, requestFriend, setPrivacy, setSay, socialAvailable, unfriend, unreadIn, useSocial, type SocialState } from "../../lib/social";
 import { GROUP_MAX, GROUP_NAME_MAX, HI_MAX, isOnline, SAY_MAX, type Chat, type Person } from "../../lib/socialCore";
 import { ConfirmDialog, Dialog } from "../ui/Dialog";
 import { ChatFace, doing, Face, Name, soon } from "./bits";
@@ -124,35 +124,24 @@ function Rules({ s, onClose }: { s: SocialState; onClose: () => void }) {
   );
 }
 
-const LOOK_COLORS = ["#ef476f", "#f78c6b", "#ffd166", "#06d6a0", "#118ab2", "#7b6cf0", "#f15bb5", "#8ac926"];
-const LOOK_ICONS = ["🏈", "🎮", "🔥", "⭐", "🎉", "🏆", "🐐", "💬"];
 /** Everything about one chat: who is in it, its name, quiet, and leaving. */
 function Info({ s, c, onPerson, onLeft }: { s: SocialState; c: Chat; onPerson: (uid: string) => void; onLeft: () => void }) {
-  const [more, setMore] = useState<ReadonlySet<string> | null>(null), [name, setName] = useState(c.name), [leave, setLeave] = useState(false), [del, setDel] = useState(false), [hand, setHand] = useState<string | null>(null), { problem, busy, ask } = useAsk(), quiet = !!s.mine[c.id]?.mute, p = personOf(s, c.other), owner = c.owner === s.me, runs = runsGroup(c, s.me), alone = c.kind === "group" && Object.keys(c.members).length <= 1;
+  const [more, setMore] = useState<ReadonlySet<string> | null>(null), [name, setName] = useState(c.name), [leave, setLeave] = useState(false), { problem, busy, ask } = useAsk(), quiet = !!s.mine[c.id]?.mute, p = personOf(s, c.other);
   useEffect(() => setName(c.name), [c.name]);
-  const look = (next: { color?: string | null; icon?: string | null }) => void ask(() => setGroupLook(c.id, { color: next.color === null ? undefined : next.color ?? c.look?.color, icon: next.icon === null ? undefined : next.icon ?? c.look?.icon }), "equip");
   return (
     <aside className="so-info" aria-label="About this chat">
       {c.kind === "dm" ? <><ChatFace s={s} c={c} size={88} /><h2><Name p={p} /></h2><p>{s.friends[p.uid] ? doing(s.presence[p.uid]) : "Not on your list"}</p>{s.presence[p.uid]?.say && <p className="so-said">{s.presence[p.uid].say}</p>}<button type="button" className="btn btn-secondary" onClick={() => onPerson(p.uid)}><UserRound size={16} /> Their page</button></> : (
         <>
           <ChatFace s={s} c={c} size={88} />
           <form onSubmit={(e) => { e.preventDefault(); void ask(() => nameGroup(c.id, name), "equip"); }}><input className="input" value={name} maxLength={GROUP_NAME_MAX} aria-label="Name of the group" onChange={(e) => setName(e.target.value)} />{name.trim() && name.trim() !== c.name && <button type="submit" className="btn btn-primary" disabled={busy}>Save</button>}</form>
-          <ul className="so-ticks">{Object.keys(c.members).map((u) => <li key={u}><span><button type="button" className="so-who" onClick={() => onPerson(u)}><Face p={personOf(s, u)} presence={s.presence[u]} size={32} /><span><Name p={personOf(s, u)} />{u === c.owner ? <span className="so-role">Owner</span> : c.admins?.[u] ? <span className="so-role">Admin</span> : null}<small>{u === s.me ? "You" : s.friends[u] ? doing(s.presence[u]) : ""}</small></span></button>{runs && u !== s.me && <button type="button" className="icon-btn" aria-label={`Remove ${personOf(s, u).name}`} disabled={busy} onClick={() => void ask(() => removeFromGroup(c.id, u), "unequip")}><X size={16} /></button>}</span>{owner && u !== s.me && <span className="so-member-acts"><button type="button" className="btn btn-quiet" disabled={busy} aria-pressed={!!c.admins?.[u]} onClick={() => void ask(() => setGroupAdmin(c.id, u, !c.admins?.[u]), "equip")}>{c.admins?.[u] ? "Remove admin" : "Make admin"}</button><button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setHand(u)}><Crown size={14} /> Hand over group</button></span>}</li>)}</ul>
-          {runs && <div className="so-look" aria-label="Group look">
-            <h3 className="pf-sub">Group colour and icon</h3>
-            <div className="so-look-sw">{LOOK_COLORS.map((col) => <button key={col} type="button" className={c.look?.color === col ? "is-on" : ""} style={{ background: col }} aria-label={`Colour ${col}`} aria-pressed={c.look?.color === col} disabled={busy} onClick={() => look({ color: col })} />)}<label className="so-look-pick" title="Pick any colour"><input type="color" value={c.look?.color ?? "#118ab2"} aria-label="Pick any colour" disabled={busy} onChange={(e) => look({ color: e.target.value })} /></label>{c.look?.color && <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => look({ color: null })}>No colour</button>}</div>
-            <div className="so-look-icons">{LOOK_ICONS.map((ic) => <button key={ic} type="button" className={c.look?.icon === ic ? "is-on" : ""} aria-label={`Icon ${ic}`} aria-pressed={c.look?.icon === ic} disabled={busy} onClick={() => look({ icon: ic })}>{ic}</button>)}{c.look?.icon && <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => look({ icon: null })}>No icon</button>}</div>
-          </div>}
+          <ul className="so-ticks">{Object.keys(c.members).map((u) => <li key={u}><span><button type="button" className="so-who" onClick={() => onPerson(u)}><Face p={personOf(s, u)} presence={s.presence[u]} size={32} /><span><Name p={personOf(s, u)} /><small>{u === c.owner ? "Made it" : u === s.me ? "You" : s.friends[u] ? doing(s.presence[u]) : ""}</small></span></button>{c.owner === s.me && u !== s.me && <button type="button" className="icon-btn" aria-label={`Remove ${personOf(s, u).name}`} disabled={busy} onClick={() => void ask(() => removeFromGroup(c.id, u), "unequip")}><X size={16} /></button>}</span></li>)}</ul>
           {more ? <div className="so-more"><Ticks s={s} not={Object.keys(c.members)} on={more} set={setMore} /><button type="button" className="btn btn-quiet" onClick={() => setMore(null)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy || !more.size} onClick={() => void ask(async () => { await addToGroup(c.id, [...more]); setMore(null); }, "join")}>Add</button></div> : <button type="button" className="btn btn-secondary" onClick={() => setMore(new Set())}><UserPlus size={16} /> Add friends</button>}
           <button type="button" className="btn btn-quiet" onClick={() => setLeave(true)}><LogOut size={16} /> Leave</button>
-          {owner && <button type="button" className="btn btn-quiet so-danger" onClick={() => setDel(true)}><Trash2 size={16} /> Delete group</button>}
         </>
       )}
       <button type="button" className="btn btn-quiet" aria-pressed={quiet} onClick={() => void ask(() => mute(c.id, !quiet), quiet ? "equip" : "unequip")}>{quiet ? <Bell size={16} /> : <BellOff size={16} />} {quiet ? "Unmute" : "Mute"}</button>
       {problem && <p role="alert">{problem}</p>}
-      {leave && <ConfirmDialog title={`Leave ${c.name}?`} text={alone ? "You are the only one in it, so leaving deletes the whole group. What was said in it goes with it." : "Somebody in the group would have to add you again."} confirmLabel={alone ? "Leave and delete" : "Leave"} danger onConfirm={() => { onLeft(); void ask(() => removeFromGroup(c.id, s.me!), "unequip"); }} onClose={() => setLeave(false)} />}
-      {del && <ConfirmDialog title={`Delete ${c.name}?`} text="The whole group goes for everybody, and what was said in it can no longer be opened. This cannot be undone." confirmLabel="Delete group" danger onConfirm={() => { onLeft(); void ask(() => deleteGroup(c.id), "unequip"); }} onClose={() => setDel(false)} />}
-      {hand && <ConfirmDialog title={`Hand ${c.name} over?`} text={`${personOf(s, hand).name} becomes the owner. They can rename the group, pick admins, remove people and delete it. You stay in it as a member.`} confirmLabel="Hand over" onConfirm={() => { void ask(() => transferGroup(c.id, hand), "equip"); setHand(null); }} onClose={() => setHand(null)} />}
+      {leave && <ConfirmDialog title={`Leave ${c.name}?`} text="Somebody in the group would have to add you again." confirmLabel="Leave" danger onConfirm={() => { onLeft(); void ask(() => removeFromGroup(c.id, s.me!), "unequip"); }} onClose={() => setLeave(false)} />}
     </aside>
   );
 }

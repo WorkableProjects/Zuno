@@ -44,7 +44,7 @@ import { getRoom } from "../lib/room";
 import { setDesk } from "../lib/social";
 import { SocialPage } from "../components/social/SocialPage";
 import { Social } from "../components/social/SocialNotice";
-import { banActive, logOut, useProfile } from "../lib/profile";
+import { useProfile } from "../lib/profile";
 import type { BackgroundPreset } from "../game-files/schema/common";
 import { LIAR_TYPE, blankLiarFile, type LiarFile } from "../game-files/schema/liar";
 import { RPG_TYPE, blankRpgFile, type RpgFile } from "../game-files/schema/rpg";
@@ -591,20 +591,6 @@ export function App() {
   };
   /** A notice was pressed. In a game the control center opens over it; in the menus, the page. */
   const toChat = (cid: string) => { if (inMenus) return openChat(cid); setDesk({ chat: cid }); openSystemMenu("friends"); };
-  // Stood down by the admin: the rules stop the account writing, and here it stops at the door (#102).
-  const stood = profile && !profile.admin && banActive(profile.ban, Date.now()) ? profile.ban : null;
-  if (stood) return (
-    <main className="lx-page">
-      <h1 className="lx-title">{stood.state === "banned" ? "You are banned from Zuno" : "Your account is suspended"}</h1>
-      <p>{stood.state === "banned" ? "The Zuno admin has banned this account. You cannot send messages, join groups or ask for friends with it." : `The Zuno admin has suspended this account until ${new Date(stood.until ?? Date.now()).toLocaleString()}. Until then you cannot send messages, join groups or ask for friends with it.`}</p>
-      {stood.reason && <p>Reason given: {stood.reason}</p>}
-      <p>Sign out to keep looking around Zuno without an account, or check again if you think this has been lifted.</p>
-      <div className="dialog-actions">
-        <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>Check again</button>
-        <button type="button" className="btn btn-primary" onClick={() => void logOut()}>Sign out</button>
-      </div>
-    </main>
-  );
 
   return (
     <>
