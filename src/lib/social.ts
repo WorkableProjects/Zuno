@@ -118,14 +118,14 @@ export async function openDm(uid: string): Promise<string> {
   const m = me(), { id, a, b } = dmId(m, uid);
   if (state.chats[id]) return id;
   const there = await get(at(`chats/${id}/kind`)).then((s) => s.exists()).catch(() => false);
-  if (!there) await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "dm", a, b, at: serverTimestamp(), members: { [a]: serverTimestamp(), [b]: serverTimestamp() } }, [`inbox/${m}/${id}`]: serverTimestamp(), [`inbox/${uid}/${id}`]: serverTimestamp() }), "You can only message friends.");
+  if (!there) await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "dm", a, b, at: serverTimestamp(), n: 2, members: { [a]: serverTimestamp(), [b]: serverTimestamp() } }, [`inbox/${m}/${id}`]: serverTimestamp(), [`inbox/${uid}/${id}`]: serverTimestamp() }), "You can only message friends.");
   else await set(at(`inbox/${m}/${id}`), serverTimestamp()).catch(() => undefined);
   watchChat(id, false);
   return id;
 }
 export async function makeGroup(name: string, uids: readonly string[]): Promise<string> {
   const m = me(), all = [...new Set([m, ...uids])].slice(0, GROUP_MAX), id = `g_${push(at("chats")).key!.replace(/[^A-Za-z0-9_-]/g, "")}`;
-  await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "group", name: name.trim().slice(0, GROUP_NAME_MAX) || "New group", owner: m, at: serverTimestamp(), members: Object.fromEntries(all.map((u) => [u, serverTimestamp()])) }, ...Object.fromEntries(all.map((u) => [`inbox/${u}/${id}`, serverTimestamp()])) }), "Only friends can be added.");
+  await ask(() => update(at("/"), { [`chats/${id}`]: { kind: "group", name: name.trim().slice(0, GROUP_NAME_MAX) || "New group", owner: m, at: serverTimestamp(), n: all.length, members: Object.fromEntries(all.map((u) => [u, serverTimestamp()])) }, ...Object.fromEntries(all.map((u) => [`inbox/${u}/${id}`, serverTimestamp()])) }), "Only friends can be added.");
   watchChat(id, false);
   moment("group");
   if (all.length >= 5) moment("group-5");
@@ -133,9 +133,13 @@ export async function makeGroup(name: string, uids: readonly string[]): Promise<
   return id;
 }
 export async function addToGroup(cid: string, uids: readonly string[]): Promise<void> {
-  const have = Object.keys(state.chats[cid]?.members ?? {}).length;
-  if (have + uids.length > GROUP_MAX) throw new Error(`A group holds ${GROUP_MAX}.`);
-  for (const u of uids) await ask(() => update(at("/"), { [`chats/${cid}/members/${u}`]: serverTimestamp(), [`inbox/${u}/${cid}`]: serverTimestamp() }).catch(() => set(at(`chats/${cid}/members/${u}`), serverTimestamp())), "Only your own friends can be added.");
+  const list = Object.keys(state.chats[cid]?.members ?? {});
+  let total = list.length;
+  if (total + uids.length > GROUP_MAX) throw new Error(`A group holds ${GROUP_MAX}.`);
+  for (const u of uids) {
+    if (!list.includes(u)) total++;
+    await ask(() => update(at("/"), { [`chats/${cid}/members/${u}`]: serverTimestamp(), [`chats/${cid}/n`]: total, [`inbox/${u}/${cid}`]: serverTimestamp() }).catch(() => set(at(`chats/${cid}/members/${u}`), serverTimestamp())), "Only your own friends can be added.");
+  }
 }
 export async function removeFromGroup(cid: string, uid: string): Promise<void> {
   const m = me(), chat = state.chats[cid];
@@ -144,6 +148,8 @@ export async function removeFromGroup(cid: string, uid: string): Promise<void> {
     // The only one in it: leaving takes the whole group with him. Taking just his own name out was refused,
     // because a group with nobody in it is not a group the rules will hold.
     if (chat?.kind === "group" && members.length <= 1) {
+      // A group made before the count was kept has none: write it first, or the rules cannot see he is the last one.
+      if (!chat.n) await set(at(`chats/${cid}/n`), 1).catch(() => undefined);
       dropChat(cid);
       await ask(() => update(at("/"), { [`chats/${cid}`]: null, [`inbox/${m}/${cid}`]: null, [`chatmine/${m}/${cid}`]: null }), "That didn't work.");
       return;
@@ -151,8 +157,8 @@ export async function removeFromGroup(cid: string, uid: string): Promise<void> {
     const heir = Object.entries(chat?.members ?? {}).filter(([u]) => u !== m).sort((a, b) => a[1] - b[1])[0]?.[0];
     if (chat?.owner === m && heir) await set(at(`chats/${cid}/owner`), heir).catch(() => undefined);
     dropChat(cid);
-    await ask(() => update(at("/"), { [`chats/${cid}/members/${m}`]: null, [`inbox/${m}/${cid}`]: null }), "That didn't work.");
-  } else await ask(() => set(at(`chats/${cid}/members/${uid}`), null), "Only the owner or an admin can do that.");
+    await ask(() => update(at("/"), { [`chats/${cid}/members/${m}`]: null, [`chats/${cid}/n`]: members.length - 1, [`inbox/${m}/${cid}`]: null }), "That didn't work.");
+  } else await ask(() => update(at("/"), { [`chats/${cid}/members/${uid}`]: null, [`chats/${cid}/n`]: Object.keys(chat?.members ?? {}).length - 1 }), "Only the owner or an admin can do that.");
 }
 /** The owner deletes the whole group. What was said in it stays unreadable to everybody. */
 export async function deleteGroup(cid: string): Promise<void> {

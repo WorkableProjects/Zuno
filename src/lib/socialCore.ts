@@ -12,7 +12,7 @@ export interface Message { id: string; by: string; at: number; k: MessageKind; t
 export interface Last { by: string; at: number; t: string; mid: string; k?: string }
 /** How a group dresses itself: an accent color and an icon in place of the members' faces. Set by its owner or an admin. */
 export interface GroupLook { color?: string; icon?: string }
-export interface Chat { id: string; kind: "dm" | "group"; name: string; owner?: string; at: number; members: Record<string, number>; /** Group admins besides the owner: they may add and remove members, take messages down and change the look. */ admins?: Record<string, number>; look?: GroupLook; pins: Record<string, { by: string; at: number; t: string }>; last?: Last; /** In a talk between two: the other one. */ other?: string }
+export interface Chat { id: string; kind: "dm" | "group"; name: string; owner?: string; at: number; /** How many members the stored copy says there are: the rules may not count members, so the count is kept beside them. Absent on chats made before it. */ n?: number; members: Record<string, number>; /** Group admins besides the owner: they may add and remove members, take messages down and change the look. */ admins?: Record<string, number>; look?: GroupLook; pins: Record<string, { by: string; at: number; t: string }>; last?: Last; /** In a talk between two: the other one. */ other?: string }
 /** An account the admin has stood down: suspended until a time, or banned outright. Kept at bans/{uid}; the rules stop a banned or suspended account writing. */
 export interface Ban { state: "banned" | "suspended"; until?: number; reason?: string; at: number; by: string }
 export const banActive = (b: Ban | null | undefined, now: number): boolean => !!b && (b.state === "banned" || (b.until ?? 0) > now);
@@ -78,7 +78,7 @@ export function cleanChat(id: string, raw: unknown, me: string): Chat | null {
   const admins = Object.fromEntries(Object.entries(obj(v.admins)).filter(([k, at]) => UID.test(k) && num(at) && members[k]).map(([k, at]) => [k, num(at)]));
   const lookRaw = obj(v.look), rawColor = str(lookRaw.color, 7), icon = str(lookRaw.icon, 16);
   const look: GroupLook = { ...(rawColor && /^#[0-9a-f]{6}$/i.test(rawColor) ? { color: rawColor.toLowerCase() } : {}), ...(icon ? { icon } : {}) };
-  return { id, kind, name: str(v.name, GROUP_NAME_MAX) ?? "", owner: str(v.owner, 128), at: num(v.at), members, ...(Object.keys(admins).length ? { admins } : {}), ...(look && Object.keys(look).length ? { look } : {}), pins, last, ...(kind === "dm" ? { other: Object.keys(members).find((k) => k !== me) } : {}) };
+  return { id, kind, name: str(v.name, GROUP_NAME_MAX) ?? "", owner: str(v.owner, 128), at: num(v.at), ...(num(v.n) > 0 ? { n: num(v.n) } : {}), members, ...(Object.keys(admins).length ? { admins } : {}), ...(look && Object.keys(look).length ? { look } : {}), pins, last, ...(kind === "dm" ? { other: Object.keys(members).find((k) => k !== me) } : {}) };
 }
 export function cleanPresence(raw: unknown): Presence {
   const v = obj(raw), game = str(v.game, 24), say = str(v.say, SAY_MAX);

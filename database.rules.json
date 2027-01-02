@@ -991,7 +991,7 @@
     "chats": {
       "$cid": {
         ".read": "(auth != null && root.child('chats').child($cid).child('members').child(auth.uid).exists())",
-        ".write": "((auth != null && !(root.child('bans').child(auth.uid).child('state').val() === 'banned' || (root.child('bans').child(auth.uid).child('state').val() === 'suspended' && root.child('bans').child(auth.uid).child('until').val() > now))) && !data.exists() && newData.child('members').child(auth.uid).exists()) || (!newData.exists() && (auth != null && root.child('chats').child($cid).child('members').child(auth.uid).exists()) && (root.child('chats').child($cid).child('owner').val() === auth.uid || root.child('chats').child($cid).child('members').numChildren() <= 1))",
+        ".write": "((auth != null && !(root.child('bans').child(auth.uid).child('state').val() === 'banned' || (root.child('bans').child(auth.uid).child('state').val() === 'suspended' && root.child('bans').child(auth.uid).child('until').val() > now))) && !data.exists() && newData.child('members').child(auth.uid).exists()) || (!newData.exists() && (auth != null && root.child('chats').child($cid).child('members').child(auth.uid).exists()) && (root.child('chats').child($cid).child('owner').val() === auth.uid || data.child('n').val() <= 1))",
         ".validate": "!newData.exists() || (newData.hasChildren(['kind', 'members', 'at']) && (newData.child('kind').val() === 'group' ? ($cid.matches(/^g_[A-Za-z0-9_-]{8,40}$/) && newData.hasChildren(['owner', 'name']) && !newData.child('a').exists()) : ($cid === 'd_' + newData.child('a').val() + '_' + newData.child('b').val() && newData.child('a').val() < newData.child('b').val() && newData.child('members').child(newData.child('a').val()).exists() && newData.child('members').child(newData.child('b').val()).exists())))",
         "kind": {
           ".validate": "newData.val() === 'dm' || newData.val() === 'group'"
@@ -1004,6 +1004,10 @@
         },
         "at": {
           ".validate": "newData.isNumber()"
+        },
+        "n": {
+          ".write": "(auth != null && root.child('chats').child($cid).child('members').child(auth.uid).exists()) && root.child('chats').child($cid).child('kind').val() === 'group'",
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 500"
         },
         "name": {
           ".write": "(auth != null && root.child('chats').child($cid).child('members').child(auth.uid).exists()) && root.child('chats').child($cid).child('kind').val() === 'group' && newData.exists()",

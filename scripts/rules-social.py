@@ -54,13 +54,15 @@ r["playtime"] = {"$uid": {".read": f"({ME}) || (auth != null && root.child('priv
 r["chats"] = {"$cid": {
     ".read": MEMBER,
     # Made by somebody still up, or laid to rest whole: by its owner, or by its last member leaving.
-    ".write": f"({UP} && !data.exists() && newData.child('members').child(auth.uid).exists()) || (!newData.exists() && {MEMBER} && ({CHAT}.child('owner').val() === auth.uid || {CHAT}.child('members').numChildren() <= 1))",
+    ".write": f"({UP} && !data.exists() && newData.child('members').child(auth.uid).exists()) || (!newData.exists() && {MEMBER} && ({CHAT}.child('owner').val() === auth.uid || data.child('n').val() <= 1))", 
     ".validate": "!newData.exists() || (newData.hasChildren(['kind', 'members', 'at']) && (newData.child('kind').val() === 'group' ? ($cid.matches(/^g_[A-Za-z0-9_-]{8,40}$/) && newData.hasChildren(['owner', 'name']) && !newData.child('a').exists())"
                  " : ($cid === 'd_' + newData.child('a').val() + '_' + newData.child('b').val() && newData.child('a').val() < newData.child('b').val() && newData.child('members').child(newData.child('a').val()).exists() && newData.child('members').child(newData.child('b').val()).exists())))" ,
     "kind": {".validate": "newData.val() === 'dm' || newData.val() === 'group'"},
     "a": {".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"},
     "b": {".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"},
     "at": NUM,
+    # How many members there are, kept beside them because the rules cannot count children: the last member leaving may lay the group to rest whole.
+    "n": {".write": f"{MEMBER} && {GROUP}", ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 500"},
     "name": {".write": f"{MEMBER} && {GROUP} && newData.exists()", **text(40)},
     # The one who made it, or whoever is still there once that one has left.
     "owner": {".write": f"{MEMBER} && {GROUP} && newData.exists() && (data.val() === auth.uid || !{CHAT}.child('members').child(data.val()).exists())", ".validate": "newData.isString() && newData.parent().child('members').child(newData.val()).exists()"},
