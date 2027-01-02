@@ -52,3 +52,37 @@
   .so, .so[data-info] { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 76px); padding-bottom: 8px; } .so[data-open] .so-side, .so:not([data-open]) .so-empty { display: none; } .so-side { padding-right: 4px; } .so-back { display: grid; } .so-thread { border: 0; } .so-top { gap: 8px; padding: 0 44px 8px 0; } .so-top .so-face, .so-top .so-stack { scale: .86; } .so-list { padding-inline: 2px; } .so-write { padding-inline: 0; } .so-infobtn, .so[data-info] .so-infobtn { right: 10px; } .so[data-info] .so-thread { display: none; } .so-info { padding: 56px 0 20px; border: 0; } .so-gifbtn { display: none; } .so-tray.is-stickers + .so-bar, .so-bar { gap: 0; } .so-bar .input { margin: 0 2px; }
 }
 @media (prefers-reduced-motion: reduce) { html:not([data-motion="full"]) :is(.so *, .so-thread *) { animation: none !important; } } html:is([data-motion="reduced"], [data-motion="off"]) :is(.so *, .so-thread *) { animation: none !important; }
+
+/* Written messages: code, and math on its own line. */
+.md-code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .88em; padding: 1px 6px; border-radius: 6px; background: rgb(127 140 160 / .22); overflow-wrap: anywhere; }
+.so-bubble .math-display { display: block; margin: 6px 0; text-align: center; overflow-x: auto; overflow-y: hidden; }
+.so-bubble .math-display .katex { font-size: 1.12em; }
+.so-tray.is-gif .so-gifgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; max-height: 240px; overflow-y: auto; padding: 2px; }
+.so-tray.is-gif .so-gifgrid button { padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: none; cursor: pointer; transition: transform 180ms cubic-bezier(.2, 1.2, .4, 1); }
+.so-tray.is-gif .so-gifgrid button:hover { transform: translateY(-2px) scale(1.03); }
+.so-tray.is-gif .so-gifgrid button:active { transform: scale(.96); }
+.so-tray.is-gif .so-gifgrid img { display: block; width: 100%; height: 92px; object-fit: cover; }
+.so-fmt { display: flex; gap: 4px; align-items: center; padding: 0 2px 6px; }
+.so-fmt button { min-width: 34px; height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid color-mix(in oklab, var(--text) 14%, transparent); background: none; color: var(--text-2); font: 700 13px/1 var(--font-ui); cursor: pointer; transition: transform 160ms cubic-bezier(.2, 1.2, .4, 1), color 160ms ease, border-color 160ms ease; }
+.so-fmt button:hover { color: var(--text); transform: translateY(-1px); }
+.so-fmt button:active { transform: scale(.92); }
+.so-fmt .is-on { color: var(--accent); border-color: var(--accent); }
+.so-fmt small { color: var(--text-3); font-size: 12px; margin-left: 4px; }
+.so-official { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent); border-radius: 999px; padding: 2px 8px; }
+.so-zuno-face { display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; flex: none; box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 45%, transparent); }
+.so-look { display: grid; gap: 10px; }
+.so-look-sw { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.so-look-sw button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgb(255 255 255 / .25); cursor: pointer; padding: 0; transition: transform 180ms cubic-bezier(.2, 1.2, .4, 1); }
+.so-look-sw button:hover { transform: scale(1.12); }
+.so-look-sw button.is-on { border-color: #fff; transform: scale(1.12); box-shadow: 0 0 0 3px rgb(255 255 255 / .25); }
+.so-look-icons { display: flex; flex-wrap: wrap; gap: 6px; }
+.so-look-icons button { width: 40px; height: 40px; font-size: 20px; border-radius: 12px; border: 1px solid color-mix(in oklab, var(--text) 16%, transparent); background: none; cursor: pointer; transition: transform 180ms cubic-bezier(.2, 1.2, .4, 1), border-color 160ms ease; }
+.so-look-icons button:hover { transform: translateY(-2px); }
+.so-look-icons button.is-on { border-color: var(--accent); transform: scale(1.08); }
+.so-role { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+.so-info .so-danger { color: var(--danger, #e5534b); }
+@media (prefers-reduced-motion: reduce) { .so-fmt button, .so-tray.is-gif .so-gifgrid button, .so-look-sw button, .so-look-icons button { transition: none; } }
+.so-lookface { display: grid; place-items: center; border-radius: 50%; flex: none; overflow: hidden; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .35); }
+.so-member-acts { display: flex; gap: 4px; flex-wrap: wrap; padding: 2px 0 6px 44px; }
+.so-look-pick { display: grid; place-items: center; width: 34px; height: 34px; overflow: hidden; border-radius: 50%; border: 2px dashed color-mix(in oklab, var(--text) 30%, transparent); cursor: pointer; }
+.so-look-pick input { width: 60px; height: 60px; padding: 0; border: 0; cursor: pointer; }

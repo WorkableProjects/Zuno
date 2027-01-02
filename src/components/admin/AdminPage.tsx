@@ -7,8 +7,9 @@ import { CosmeticPreview } from "../cosmetics/Preview";
 import { TrophyArt } from "../console/TrophyArt";
 import { getEngine } from "../../games/registry";
 import { ACHIEVEMENTS, TIER_LABEL } from "../../lib/achievements";
-import { closeReport, ForbiddenError, forceUnequip, giveTrophy, grant, listReports, listUsers, removeCustom, revoke, type AdminUser, type Report } from "../../lib/admin";
-import { type Metal, type TrophyMoment } from "../../lib/customTrophies";
+import { banActive, closeReport, ForbiddenError, forceUnequip, giveTrophy, grant, liftBan, listReports, listUsers, removeCustom, revoke, setBan, type AdminUser, type Report } from "../../lib/admin";
+import { ConfirmDialog } from "../ui/Dialog";
+import { tierNameOf, type TrophyMoment } from "../../lib/customTrophies";
 import { KINDS, type Cosmetic, type CosmeticKind } from "../../lib/cosmetics";
 import { playSfx } from "../../lib/sfx";
 import "../settings/settings.css";
@@ -52,7 +53,38 @@ function GiveTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act
   );
 }
 
-const metalName = (m: Metal) => (m === "secret" ? "Secret" : TIER_LABEL[m]);
+const SUSP = [["1 day", 86_400_000], ["1 week", 604_800_000], ["1 month", 2_592_000_000], ["3 months", 7_776_000_000]] as const;
+/** Standing a player down: suspend for a while, or ban until it is lifted. Confirm first either way. */
+function BanControls({ user, busy, act }: { user: AdminUser; busy: boolean; act: (key: string, run: () => Promise<void>) => Promise<void> }) {
+  const [reason, setReason] = useState(""), [days, setDays] = useState<number>(SUSP[1][1]), [ask, setAsk] = useState<"ban" | "suspend" | null>(null), now = Date.now(), active = banActive(user.ban, now);
+  return (
+    <>
+      <h3 className="pf-sub">Standing down</h3>
+      {active && user.ban ? (
+        <div className="ad-row">
+          <span className="ad-row-text"><strong>{user.ban.state === "banned" ? "Banned" : `Suspended until ${new Date(user.ban.until ?? now).toLocaleString()}`}</strong><small>{user.ban.reason || "No reason given."} Set {new Date(user.ban.at).toLocaleDateString()} by {user.ban.by}.</small></span>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void act("lift", () => liftBan(user.uid))}>Lift it</button>
+        </div>
+      ) : (
+        <>
+          <input className="input" value={reason} maxLength={200} placeholder="Reason (shown to them)" aria-label="Reason" onChange={(e) => setReason(e.target.value)} />
+          <div className="ad-give">
+            <div className="segmented" role="group" aria-label="Suspend for">
+              {SUSP.map(([label, ms]) => <button key={label} type="button" className={`segment${days === ms ? " is-on" : ""}`} aria-pressed={days === ms} onClick={() => setDays(ms)}>{label}</button>)}
+            </div>
+          </div>
+          <p className="field-hint">They can still sign in and look, but they cannot send messages, join groups or ask for friends until it lifts. The rules on Firebase do the stopping.</p>
+          <div className="ad-give">
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setAsk("suspend")}>Suspend</button>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setAsk("ban")}>Ban</button>
+          </div>
+        </>
+      )}
+      {ask === "suspend" && <ConfirmDialog title={`Suspend ${user.username}?`} text={`No sending messages or joining groups for ${SUSP.find(([, ms]) => ms === days)?.[0]}${reason.trim() ? `. Reason they see: ${reason.trim()}` : ". No reason given"}.`} confirmLabel="Suspend" danger onConfirm={() => { void act("ban", () => setBan(user.uid, { state: "suspended", until: Date.now() + days, ...(reason.trim() ? { reason: reason.trim() } : {}) }, user.username)); setAsk(null); }} onClose={() => setAsk(null)} />}
+      {ask === "ban" && <ConfirmDialog title={`Ban ${user.username}?`} text={`They cannot send anything or join groups until you lift it${reason.trim() ? `. Reason they see: ${reason.trim()}` : ". No reason given"}.`} confirmLabel="Ban" danger onConfirm={() => { void act("ban", () => setBan(user.uid, { state: "banned", ...(reason.trim() ? { reason: reason.trim() } : {}) }, user.username)); setAsk(null); }} onClose={() => setAsk(null)} />}
+    </>
+  );
+}
 
 /** What players reported, for the admin to read and put away. */
 function Reports({ users, onPick }: { users: readonly AdminUser[]; onPick: (uid: string) => void }) {
@@ -86,7 +118,7 @@ function MadeTrophies({ user, busy, act }: { user: AdminUser; busy: boolean; act
         {user.custom.map((t) => (
           <div key={t.id} className="ad-row">
             <TrophyArt def={t} />
-            <span className="ad-row-text"><strong>{t.label}</strong><small>{metalName(t.tier)}. {user.trophies.includes(t.id) ? "On their shelf" : t.when === "now" ? "On its way" : "Waiting for their next login"}</small></span>
+            <span className="ad-row-text"><strong>{t.label}</strong><small>{tierNameOf(t)}. {user.trophies.includes(t.id) ? "On their shelf" : t.when === "now" ? "On its way" : "Waiting for their next login"}</small></span>
             <button type="button" className="btn btn-secondary" disabled={busy} aria-label={`Remove ${t.label}`} onClick={() => void act(t.id, () => removeCustom(user.uid, t.id))}>Remove</button>
           </div>
         ))}
@@ -124,6 +156,12 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
     return (users ?? []).filter((u) => !q || u.username.toLowerCase().includes(q) || u.email.includes(q) || u.uid.toLowerCase().startsWith(q));
   }, [users, query]);
   const user = users?.find((u) => u.uid === selected) ?? null;
+  // One person, more than one account: the same email or the same name on two rows (#103).
+  const dupOf = useMemo(() => {
+    const by = (key: (u: AdminUser) => string) => { const m = new Map<string, AdminUser[]>(); for (const u of users ?? []) { const k = key(u); if (!k) continue; m.set(k, [...(m.get(k) ?? []), u]); } return m; };
+    const emails = by((u) => u.email.trim().toLowerCase()), names = by((u) => u.username.trim().toLowerCase());
+    return (u: AdminUser) => ({ byEmail: (emails.get(u.email.trim().toLowerCase()) ?? []).filter((x) => x.uid !== u.uid), byName: (names.get(u.username.trim().toLowerCase()) ?? []).filter((x) => x.uid !== u.uid) });
+  }, [users]);
 
   const act = async (key: string, run: () => Promise<void>) => {
     setBusy(key);
@@ -204,7 +242,7 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
                     <UserAvatar name={u.username} avatar={u.avatar} decoration={u.worn.decoration} size={36} />
                     <span className="ad-user-text">
                       <StyledUsername name={u.username} styleId={u.worn.nameStyle} />
-                      <small>{u.email || u.uid}</small>
+                      <small>{u.email || u.uid}{banActive(u.ban, Date.now()) ? ` · ${u.ban?.state === "banned" ? "Banned" : "Suspended"}` : ""}{dupOf(u).byEmail.length ? " · Same email elsewhere" : dupOf(u).byName.length ? " · Same name elsewhere" : ""}</small>
                     </span>
                   </button>
                 </li>
@@ -236,6 +274,10 @@ export function AdminPage({ onOpenProfile }: { onOpenProfile: (uid: string) => v
                   <ExternalLink size={16} /> Profile
                 </button>
               </div>
+              {(dupOf(user).byEmail.length > 0 || dupOf(user).byName.length > 0) && (
+                <p className="field-hint" role="note">Looks like the same person twice: {[...dupOf(user).byEmail.map((x) => `${x.username} (same email)`), ...dupOf(user).byName.filter((x) => !dupOf(user).byEmail.includes(x)).map((x) => `${x.username} (same name)`)].join(", ")}. Pick the other account above to compare, then ban the spare one if it is a duplicate.</p>
+              )}
+              <BanControls user={user} busy={busy !== null} act={act} />
               <GiveTrophies user={user} busy={busy !== null} act={act} />
               <label className="ad-opts">
                 <input type="checkbox" checked={unequip} onChange={(e) => setUnequip(e.target.checked)} /> Take an item off right away when I revoke it
