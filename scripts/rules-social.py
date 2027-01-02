@@ -7,6 +7,8 @@ rules = json.loads(path.read_text())
 r = rules["rules"]
 
 ADMIN = "((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))"
+# Sending as Zuno (the `off` flag) is the owner's alone, by account id, not by email.
+OWNER = "(auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12')"
 ME = "auth != null && auth.uid === $uid"
 has = lambda *p: "root" + "".join(f".child({x})" for x in p) + ".exists()"
 q = lambda s: f"'{s}'"
@@ -87,7 +89,7 @@ r["messages"] = {"$cid": {".read": MEMBER, ".indexOn": ["at"], "$mid": {
     "by": {".validate": "newData.isString()"}, "at": NUM,
     "k": {".validate": "newData.isString() && newData.val().matches(/^(text|img|gif|sticker|ping|invite|sys|gone)$/)"},
     "t": text(1000), "re": text(40), "edited": NUM,
-    "off": {".validate": f"newData.val() === true && {ADMIN}"},
+    "off": {".validate": f"newData.val() === true && {OWNER}"},
     "gif": {".validate": "newData.isString() && newData.val().length <= 300 && (newData.val().matches(/^https:\\/\\/([a-z0-9-]+\\.)*(giphy\\.com|tenor\\.com|imgur\\.com)\\//) || newData.val().matches(/^([A-Za-z0-9_-]+\\/)*gifs\\/[a-z0-9-]+\\.gif$/))"},
     "sticker": {".validate": "newData.isString() && newData.val().matches(/^[a-z0-9-]{1,24}:[a-z]{1,8}$/)"},
     "w": NUM, "h": NUM,
@@ -107,7 +109,7 @@ r["reports"] = {".read": ADMIN, "$id": {".write": f"{ADMIN} || (auth != null && 
     ".validate": "newData.hasChildren(['by', 'who', 'at', 'why'])", "by": {".validate": "newData.isString()"}, "who": text(128), "at": {".validate": NOW}, "why": text(200), "text": text(1000), "cid": text(200), "$other": NO}}
 r["doors"] = {".read": "auth != null", "n": {".write": "auth != null", ".validate": "newData.isNumber() && newData.val() <= 100 && newData.val() === (data.exists() ? data.val() + 1 : 1)"}}
 # Stood down by the admin: each player may read their own, only the admin writes.
-r["bans"] = {"$uid": {".read": f"({ME}) || {ADMIN}", ".write": ADMIN,
+r["bans"] = {".read": ADMIN, "$uid": {".read": f"({ME}) || {ADMIN}", ".write": ADMIN,
     ".validate": "newData.hasChildren(['state', 'at', 'by'])",
     "state": {".validate": "newData.val() === 'banned' || newData.val() === 'suspended'"},
     "until": NUM, "reason": text(200), "at": NUM,

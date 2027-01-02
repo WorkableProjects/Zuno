@@ -12,6 +12,8 @@
  */
 
 export const ADMIN_EMAIL = "itzdutchs@gmail.com";
+/** The owner's own account. Sending as Zuno is locked to this account alone; the rules enforce it server-side. */
+export const OWNER_UID = "761ALQNuRlOqBnWXGHqAFHSANs12";
 
 /** True for the one admin account. The rules make the same check server-side. */
 export function isAdminEmail(email: string | null | undefined, verified: boolean): boolean {
