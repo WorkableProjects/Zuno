@@ -90,7 +90,7 @@ r["grants"] = {
                     "hi": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
                     "mid": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
                     "lo": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
-                    "$other": {"validate": False},
+                    "$other": {".validate": False},
                 },
                 "emblem": {".validate": "newData.isString() && newData.val().matches(/^[a-z-]{1,20}$/)"},
                 # A picture of its own (a drawn line, or a small picture) and an animation of its own (src/lib/trophyShow.ts).

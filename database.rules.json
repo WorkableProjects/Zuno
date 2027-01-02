@@ -868,7 +868,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"
               },
               "$other": {
-                "validate": false
+                ".validate": false
               }
             },
             "emblem": {
