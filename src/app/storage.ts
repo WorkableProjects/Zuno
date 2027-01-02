@@ -111,23 +111,6 @@ export function applyMotion(motion: Motion) {
   applyA11y(loadA11y(), motion);
 }
 
-/** How a trophy that is earned shows itself: the full show, a short plate, or not at all (it still lands on the shelf). */
-export type TrophyPop = "full" | "short" | "off";
-export const TROPHY_POPS: readonly TrophyPop[] = ["full", "short", "off"];
-export function loadTrophyPop(): TrophyPop {
-  const v = read("zuno.trophies.pop");
-  return (TROPHY_POPS as readonly string[]).includes(v ?? "") ? (v as TrophyPop) : "full";
-}
-const trophyPopHeard = new Set<() => void>();
-export function saveTrophyPop(p: TrophyPop) {
-  write("zuno.trophies.pop", p);
-  trophyPopHeard.forEach((f) => f());
-}
-export function subscribeTrophyPop(f: () => void): () => void {
-  trophyPopHeard.add(f);
-  return () => void trophyPopHeard.delete(f);
-}
-
 export function loadSfxOn(): boolean {
   return read("zuno.sfx") !== "off";
 }

@@ -1,7 +1,7 @@
 import { LockKeyhole } from "lucide-react";
 import { useMemo, useState } from "react";
 import { TIER_LABEL, TIERS, wasGiven, type AchievementDef, type ProgressMap } from "../../lib/achievements";
-import { tierNameOf, useCustomTrophies } from "../../lib/customTrophies";
+import { useCustomTrophies } from "../../lib/customTrophies";
 import { rarityOf } from "../../lib/trophies";
 import { TrophyArt } from "./TrophyArt";
 import { replayTrophy } from "./TrophyNotice";
@@ -73,19 +73,14 @@ export function AdminTrophies({ progress, className }: { progress: ProgressMap; 
     <section className={className} aria-labelledby="admin-trophies">
       <h2 id="admin-trophies" className={className ? "st-card-title" : undefined}>Admin given trophies <small>{own.length}</small></h2>
       <ul className="sp-list">
-        {own.map((t) => {
-          const at = progress[t.id]?.at;
-          return (
-            <li key={t.id} className="adt-row" data-secret={t.tier === "secret" ? "" : undefined}>
-              <TrophyArt def={t} />
-              <span><strong>{t.label}</strong><small>{t.description || `${tierNameOf(t)} trophy`}</small></span>
-              <span className="adt-rail">
-                <em>{at ? new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : t.when === "now" ? "On its way" : "Next login"}</em>
-                <button type="button" className="cx-pill" data-sfx="none" aria-label={`Watch ${t.label} again`} onClick={() => replayTrophy(t)}>Watch again</button>
-              </span>
-            </li>
-          );
-        })}
+        {own.map((t) => (
+          <li key={t.id} data-secret={t.tier === "secret" ? "" : undefined}>
+            <TrophyArt def={t} />
+            <span><strong>{t.label}</strong><small>{t.description || (t.tier === "secret" ? "Secret trophy" : `${TIER_LABEL[t.tier]} trophy`)}</small></span>
+            <button type="button" className="cx-pill" data-sfx="none" aria-label={`Watch ${t.label} again`} onClick={() => replayTrophy(t)}>Watch again</button>
+            <em>{new Date(progress[t.id]!.at!).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</em>
+          </li>
+        ))}
       </ul>
     </section>
   );

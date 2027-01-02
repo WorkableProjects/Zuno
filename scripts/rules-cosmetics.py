@@ -9,7 +9,7 @@ def ids(kind_const, unlock):
     block = re.search(kind_const + r": readonly Cosmetic\[\] = \[(.*?)\];", src, re.S).group(1)
     return [m.group(1) for m in re.finditer(r'\{ id: "([a-z0-9-]+)",[^}]*unlock: "' + unlock + '"', block)]
 
-ADMIN = "((auth != null && auth.uid === '761ALQNuRlOqBnWXGHqAFHSANs12') || (auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com'))"
+ADMIN = "(auth != null && auth.token.email_verified === true && auth.token.email.toLowerCase() === 'itzdutchs@gmail.com')"
 # Avatar JSON strings: no escapes (so "zuno" can't be smuggled in as \\u007auno), and the exclusive Zuno items only for the admin.
 AVATAR = "newData.isString() && newData.val().length <= 21000 && !newData.val().contains('\\\\') && (!newData.val().contains('\"zuno\"') || " + ADMIN + ")"
 
@@ -84,14 +84,6 @@ r["grants"] = {
                 "label": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"},
                 "text": {".validate": "newData.isString() && newData.val().length <= 90"},
                 "tier": {".validate": "newData.isString() && newData.val().matches(/^(bronze|silver|gold|platinum|secret)$/)"},
-                # A tier of its own: its name, and the colours its cup is poured in.
-                "tierLabel": {".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"},
-                "colors": {
-                    "hi": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
-                    "mid": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
-                    "lo": {".validate": "newData.isString() && newData.val().matches(/^#[0-9a-f]{6}$/)"},
-                    "$other": {".validate": False},
-                },
                 "emblem": {".validate": "newData.isString() && newData.val().matches(/^[a-z-]{1,20}$/)"},
                 # A picture of its own (a drawn line, or a small picture) and an animation of its own (src/lib/trophyShow.ts).
                 "art": {".validate": "newData.isString() && newData.val().length <= 20000 && (newData.val().beginsWith('M') || newData.val().beginsWith('data:image/'))"},

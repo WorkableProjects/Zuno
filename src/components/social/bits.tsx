@@ -4,7 +4,6 @@ import { playedAgo } from "../../lib/playStats";
 import { isOnline, onlyEmoji, type Chat, type Person, type Presence } from "../../lib/socialCore";
 import { personOf, picture, type SocialState } from "../../lib/social";
 import { Avatar } from "../avatar/AvatarView";
-import { ZunoMark } from "../brand/Logo";
 import { StyledUsername } from "../cosmetics/Cosmetics";
 import { Sidekick, type Mood } from "../cosmetics/Party";
 
@@ -22,21 +21,11 @@ export function doing(p: Presence | undefined): string {
 export function Face({ p, presence, size = 40 }: { p: Person; presence?: Presence; size?: number }) {
   return <span className="so-face" data-on={isOnline(presence) ? (presence?.game ? "playing" : "here") : undefined}><Avatar name={p.name} avatar={p.avatar} size={size} /></span>;
 }
-/** Zuno itself: the Zuno mark on an official message, so it never reads as one player's words. */
-export function ZunoFace({ size = 40 }: { size?: number }) {
-  return (
-    <span className="so-zuno-face" style={{ width: size, height: size }} role="img" aria-label="Zuno">
-      <ZunoMark size={Math.round(size * 0.68)} flat />
-    </span>
-  );
-}
-/** One picture for a chat: the other one's, or up to three of a group's, or the dress the group wears. */
+/** One picture for a chat: the other one's, or up to three of a group's. */
 export function ChatFace({ s, c, size = 44 }: { s: SocialState; c: Chat; size?: number }) {
   if (c.kind === "dm") return <Face p={personOf(s, c.other)} presence={c.other ? s.presence[c.other] : undefined} size={size} />;
   const who = Object.keys(c.members).filter((u) => u !== s.me).slice(0, 3);
-  const stack = <span className="so-stack" style={{ width: size, height: size }} data-n={who.length}>{(who.length ? who : [s.me!]).map((u) => <Avatar key={u} name={personOf(s, u).name} avatar={{ ...personOf(s, u).avatar, deco: null }} size={Math.round(size * (who.length > 1 ? 0.6 : 0.9))} />)}</span>;
-  if (!c.look?.color && !c.look?.icon) return stack;
-  return <span className="so-lookface" style={{ width: size, height: size, background: c.look.color ?? undefined }} data-icon={!!c.look.icon}>{c.look.icon ? <span style={{ fontSize: Math.round(size * 0.55) }} aria-hidden>{c.look.icon}</span> : <span style={{ scale: ".8" }}>{stack}</span>}</span>;
+  return <span className="so-stack" style={{ width: size, height: size }} data-n={who.length}>{(who.length ? who : [s.me!]).map((u) => <Avatar key={u} name={personOf(s, u).name} avatar={{ ...personOf(s, u).avatar, deco: null }} size={Math.round(size * (who.length > 1 ? 0.6 : 0.9))} />)}</span>;
 }
 
 /** The stickers: every sidekick, in four moods. They move, and weigh nothing. */

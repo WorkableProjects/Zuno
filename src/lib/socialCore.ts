@@ -8,19 +8,9 @@ import { cleanCosmeticId, KINDS } from "./cosmetics";
 export interface Person { uid: string; name: string; avatar: AvatarSpec }
 export interface Presence { on: boolean; at: number; game?: string; say?: string }
 export type MessageKind = "text" | "img" | "gif" | "sticker" | "ping" | "invite" | "sys" | "gone";
-export interface Message { id: string; by: string; at: number; k: MessageKind; t?: string; re?: string; edited?: number; gif?: string; sticker?: string; w?: number; h?: number; room?: string; /** Sent by the admin in Zuno's name: shown as the Zuno team, not as the person. Only the admin may set it (the rules check). */ off?: boolean }
+export interface Message { id: string; by: string; at: number; k: MessageKind; t?: string; re?: string; edited?: number; gif?: string; sticker?: string; w?: number; h?: number; room?: string }
 export interface Last { by: string; at: number; t: string; mid: string; k?: string }
-/** How a group dresses itself: an accent color and an icon in place of the members' faces. Set by its owner or an admin. */
-export interface GroupLook { color?: string; icon?: string }
-export interface Chat { id: string; kind: "dm" | "group"; name: string; owner?: string; at: number; /** How many members the stored copy says there are: the rules may not count members, so the count is kept beside them. Absent on chats made before it. */ n?: number; members: Record<string, number>; /** Group admins besides the owner: they may add and remove members, take messages down and change the look. */ admins?: Record<string, number>; look?: GroupLook; pins: Record<string, { by: string; at: number; t: string }>; last?: Last; /** In a talk between two: the other one. */ other?: string }
-/** An account the admin has stood down: suspended until a time, or banned outright. Kept at bans/{uid}; the rules stop a banned or suspended account writing. */
-export interface Ban { state: "banned" | "suspended"; until?: number; reason?: string; at: number; by: string }
-export const banActive = (b: Ban | null | undefined, now: number): boolean => !!b && (b.state === "banned" || (b.until ?? 0) > now);
-export function cleanBan(raw: unknown): Ban | null {
-  const v = obj(raw), state = v.state === "banned" || v.state === "suspended" ? v.state : null;
-  if (!state) return null;
-  return { state, at: num(v.at), by: str(v.by, 128) ?? "", ...(state === "suspended" && num(v.until) ? { until: num(v.until) } : {}), ...(str(v.reason, 200) ? { reason: str(v.reason, 200) } : {}) };
-}
+export interface Chat { id: string; kind: "dm" | "group"; name: string; owner?: string; at: number; members: Record<string, number>; pins: Record<string, { by: string; at: number; t: string }>; last?: Last; /** In a talk between two: the other one. */ other?: string }
 export interface Mine { mute?: boolean; streak?: number; day?: number }
 export interface Privacy { requests: "all" | "none"; playtime: "all" | "friends" | "none" }
 
@@ -34,16 +24,13 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 export const dmId = (a: string, b: string) => { const [x, y] = [a, b].sort((p, q) => (p < q ? -1 : 1)); return { id: `d_${x}_${y}`, a: x, b: y }; };
 
 const GIF = /^https:\/\/([a-z0-9-]+\.)*(giphy\.com|tenor\.com|imgur\.com)\/\S+$/;
-/** Zuno's own GIFs (public/gifs), sent from the picker: a path under wherever Zuno is served. */
-const LOCAL_GIF = /^([A-Za-z0-9_-]+\/)*gifs\/[a-z0-9-]+\.gif$/;
-export const isGifLink = (s: string) => s.length <= 300 && (GIF.test(s.trim()) || LOCAL_GIF.test(s.trim()));
+export const isGifLink = (s: string) => s.length <= 300 && GIF.test(s.trim());
 /** A page about a GIF is not the GIF. Giphy's pages end in its number, so those can be turned into the picture; others have to be the picture itself. */
 export function gifFrom(link: string): string | null {
   const s = link.trim();
   if (!isGifLink(s)) return null;
   const page = /^https:\/\/giphy\.com\/(?:gifs|stickers|clips)\/(?:[^/?#]*-)?([A-Za-z0-9]{6,40})(?:[/?#].*)?$/.exec(s);
   if (page) return `https://media.giphy.com/media/${page[1]}/giphy.gif`;
-  if (LOCAL_GIF.test(s)) return s;
   return /\.(gif|webp|gifv)(\?|$)/.test(s) || /^https:\/\/(media|i|c)[0-9]*\./.test(s) ? s.replace(/\.gifv(\?|$)/, ".gif$1") : null;
 }
 
@@ -59,7 +46,6 @@ export function cleanMessage(id: string, raw: unknown): Message | null {
   if (k === "gone") return m;
   const t = str(v.t, TEXT_MAX), re = str(v.re, 40), gif = str(v.gif, 300), sticker = str(v.sticker, 40), room = str(v.room, 20);
   if (t) m.t = t;
-  if (v.off === true) m.off = true;
   if (re) m.re = re;
   if (num(v.edited)) m.edited = num(v.edited);
   if (k === "text" && !t) return null;
@@ -75,10 +61,7 @@ export function cleanChat(id: string, raw: unknown, me: string): Chat | null {
   if (!kind || !members[me]) return null;
   const l = obj(v.last), last: Last | undefined = str(l.by, 128) && num(l.at) ? { by: l.by as string, at: num(l.at), t: str(l.t, 120) ?? "", mid: str(l.mid, 40) ?? "", k: str(l.k, 10) } : undefined;
   const pins = Object.fromEntries(Object.entries(obj(v.pins)).flatMap(([k, p]) => { const x = obj(p), t = str(x.t, 120); return ID.test(k) && t ? [[k, { by: str(x.by, 128) ?? "", at: num(x.at), t }]] : []; }));
-  const admins = Object.fromEntries(Object.entries(obj(v.admins)).filter(([k, at]) => UID.test(k) && num(at) && members[k]).map(([k, at]) => [k, num(at)]));
-  const lookRaw = obj(v.look), rawColor = str(lookRaw.color, 7), icon = str(lookRaw.icon, 16);
-  const look: GroupLook = { ...(rawColor && /^#[0-9a-f]{6}$/i.test(rawColor) ? { color: rawColor.toLowerCase() } : {}), ...(icon ? { icon } : {}) };
-  return { id, kind, name: str(v.name, GROUP_NAME_MAX) ?? "", owner: str(v.owner, 128), at: num(v.at), ...(num(v.n) > 0 ? { n: num(v.n) } : {}), members, ...(Object.keys(admins).length ? { admins } : {}), ...(look && Object.keys(look).length ? { look } : {}), pins, last, ...(kind === "dm" ? { other: Object.keys(members).find((k) => k !== me) } : {}) };
+  return { id, kind, name: str(v.name, GROUP_NAME_MAX) ?? "", owner: str(v.owner, 128), at: num(v.at), members, pins, last, ...(kind === "dm" ? { other: Object.keys(members).find((k) => k !== me) } : {}) };
 }
 export function cleanPresence(raw: unknown): Presence {
   const v = obj(raw), game = str(v.game, 24), say = str(v.say, SAY_MAX);
@@ -157,8 +140,5 @@ export function sendMoments(o: { chat: Chat; m: Message; before: readonly Messag
   if (o.streak >= 30) out.push("streak-30");
   return out;
 }
-/** Who runs a group: its owner, or one of the admins the owner picked. */
-export const runsGroup = (c: Chat | undefined, uid: string | null | undefined): boolean => !!c && c.kind === "group" && (!!uid && (c.owner === uid || !!c.admins?.[uid]));
-
 /** Your last word was read two days ago or more, and nothing came back. */
 export const wasGhosted = (list: readonly Message[], me: string, readAt: number, now: number) => { const l = list.filter((x) => x.k !== "sys").at(-1); return !!l && l.by === me && l.k !== "gone" && readAt >= l.at && now - readAt > 48 * 3_600_000; };
